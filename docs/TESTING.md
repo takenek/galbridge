@@ -992,6 +992,19 @@ unprivileged user `tester` unless noted:
 | `tests/e2e/matrix.sh`: Roundcube 1.7.0 (PHP 8.1, 8.4) and 1.7.7 (PHP 8.1, 8.4, 8.5) × MariaDB and PostgreSQL | **10/10 combinations**, each **37 passed, 0 failed, 0 skipped** |
 | `tests/ui/test_ui.py`, Roundcube 1.7.7, PHP 8.4, MariaDB and PostgreSQL | **9 passed, 0 failed, 0 skipped**, each |
 
+### CI and post-release verification of 1.0.9 (2026-12-19)
+
+CI run of the release commit `2a3b4f5`: <https://github.com/takenek/galbridge/actions/runs/50478294032>
+(21 jobs green, the release checks wait for the tag; its dependency sets are identical, version and
+source commit of every package, to the CI locks the release verification above installed); CI run of
+the tag `v1.0.9`, including the release checks: <https://github.com/takenek/galbridge/actions/runs/50478802418>
+(22 jobs green). The tag was made in a clean clone and verified with `tests/release/verify-tag.sh`
+and `check-archive.php` (61 entries) before the push; GitHub reports its signature as verified, and
+the GitHub release is immutable. Packagist lists `v1.0.9` at `2a3b4f5` (source and dist), and its
+archive holds exactly the files of `git archive v1.0.9`; the badge `packagist-v1.0.9.svg` is served
+(HTTP 200, `image/svg+xml`). Draft security advisories for the `### Security` entries of 1.0.9 and
+for the 1.0.4 `pg_hba.conf` fix (docs/RELEASING.md step 11) wait for the maintainer's publication.
+
 ## 7. Not available / not tested
 
 * Database servers outside the matrix of section 6: MariaDB 10.2 – 10.4, MySQL 8.0 before 8.0.19
