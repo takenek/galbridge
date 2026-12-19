@@ -258,14 +258,44 @@ final class Remediation2CiTest extends TestCase
         self::assertNotSame('', (string) ($entry['roundcube/roundcubemail']['reason'] ?? ''));
         self::assertArrayNotHasKey('on-audit', $entry['roundcube/roundcubemail']);
         self::assertSame(0, preg_match('/composer audit[^\n]*\|/', $code), 'no audit output is piped or ignored');
-        // the committed manifest has no exception of its own (the 1.7.0 legs edit the working copy:
-        // read the manifest of the checked-out commit where git can)
+        // the committed manifest holds no package or severity exception and no switch (the 1.7.0
+        // legs edit the working copy: read the manifest of the checked-out commit where git can);
+        // its only policy is the ID-scoped exception of masterminds/html5 (next test)
         $root = dirname(__DIR__, 2);
         $committed = is_dir($root . '/.git') ? shell_exec('git -C ' . escapeshellarg($root) . ' show HEAD:composer.json 2>/dev/null') : null;
         $manifest = json_decode(is_string($committed) && $committed !== '' ? $committed : (string) file_get_contents($root . '/composer.json'), true);
         self::assertIsArray($manifest);
-        self::assertArrayNotHasKey('policy', $manifest['config'] ?? []);
+        self::assertSame(['advisories'], array_keys($manifest['config']['policy'] ?? ['advisories' => []]));
+        self::assertSame(['ignore-id'], array_keys($manifest['config']['policy']['advisories'] ?? ['ignore-id' => []]));
         self::assertArrayNotHasKey('audit', $manifest['config'] ?? []);
+    }
+
+    /**
+     * The committed manifest ignores exactly two advisories of masterminds/html5 by ID (SECURITY.md
+     * GB-32): a dependency of every Roundcube 1.7 core (~2.9.0), not of the plugin. Each carries its
+     * reason and applies to blocking and audit alike (any other advisory still blocks and fails, the
+     * audit lists the two as ignored); job "phpstan" fails once the newest core no longer installs an
+     * affected release, so that the exception cannot outlive its reason.
+     */
+    public function testTheHtml5AdvisoryExceptionIsScopedAndExpires(): void
+    {
+        $manifest = json_decode((string) file_get_contents(dirname(__DIR__, 2) . '/composer.json'), true, 512, JSON_THROW_ON_ERROR);
+        $ids = $manifest['config']['policy']['advisories']['ignore-id'] ?? null;
+        self::assertIsArray($ids);
+        self::assertSame(['PKSA-cnsr-z4mf-dxg5', 'PKSA-hwqc-tm2g-7g35'], array_keys($ids));
+        foreach ($ids as $id => $reason) {
+            self::assertIsString($reason, "{$id}: a reason, no rule object (no on-block / on-audit scoping)");
+            self::assertStringContainsString('masterminds/html5', $reason);
+            self::assertStringContainsString('SECURITY.md GB-32', $reason);
+        }
+        self::assertStringContainsString('masterminds/html5', (string) file_get_contents(dirname(__DIR__, 2) . '/SECURITY.md'));
+
+        $i = Workflow::stepIndex('phpstan', 'Composer\InstalledVersions::getVersion("masterminds/html5")');
+        self::assertNotNull($i, 'job phpstan checks that the exception is still needed');
+        self::assertGreaterThan(Workflow::stepIndex('phpstan', 'run: composer install'), $i);
+        $step = Workflow::steps('phpstan')[$i];
+        self::assertStringContainsString('version_compare($argv[1], "2.11.0.0", "<=") ? 0 : 1', $step);
+        self::assertStringContainsString('exit 1', $step);
     }
 
     /**

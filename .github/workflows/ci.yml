@@ -32,9 +32,14 @@
 #   job "phpstan" before any such edit. The scheduled run tests a new patch release of the core
 #   without any change here (while GitHub keeps the schedule enabled: docs/RELEASING.md step 3
 #   checks it). Later 1.7.x releases fix security problems of 1.7.0, not all with advisory
-#   entries: the pinned 1.7.0 core is the ONLY audit exception (policy.advisories.ignore with the
-#   constraint 1.7.0, written in the 1.7.0 legs only); an advisory against the newest core fails
-#   the run on purpose [checked];
+#   entries: the pinned 1.7.0 core is the only runner-local audit exception
+#   (policy.advisories.ignore with the constraint 1.7.0, written in the 1.7.0 legs only); an
+#   advisory against the newest core fails the run on purpose [checked]. The committed manifest
+#   ignores, by ID, exactly two advisories of masterminds/html5, a dependency of every 1.7 core
+#   (~2.9.0) that GAL Bridge does not use (SECURITY.md GB-32): root-only configuration, so
+#   Dependabot and every job resolve again, while any other advisory still blocks and fails. Job
+#   "phpstan" fails once the newest core allows a fixed html5 release, so that the exception is
+#   removed [checked];
 # - the database servers (MariaDB 11.8 and PostgreSQL 17 in job "tests", the pairs of job
 #   "databases") are throw-away service containers on the job's ephemeral runner and hold only the
 #   TEST-ONLY fixture (tests/fixtures/vmail). They are pinned by digest, one digest per tag in the
@@ -512,6 +517,18 @@ jobs:
       # The independently resolved dependency set used by PHPStan.
       - name: Audit dependencies
         run: composer audit --no-interaction --format=plain
+
+      # composer.json ignores two advisories of masterminds/html5 (SECURITY.md GB-32) only while the
+      # newest core still requires an affected release: once it allows a fixed one (or no longer
+      # needs the package), this step fails so that the exception is removed.
+      - name: Check that the masterminds/html5 exception is still needed
+        run: |
+          html5="$(php -r 'require "vendor/autoload.php"; echo Composer\InstalledVersions::getVersion("masterminds/html5");')"
+          echo "masterminds/html5 $html5"
+          php -r 'exit(version_compare($argv[1], "2.11.0.0", "<=") ? 0 : 1);' "$html5" || {
+            echo '::error::masterminds/html5 is no longer affected: remove its two advisory IDs from composer.json (SECURITY.md GB-32)'
+            exit 1
+          }
 
       - name: Record the resolved dependency set
         run: |

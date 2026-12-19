@@ -52,6 +52,14 @@
     "config": {
         "allow-plugins": {
             "roundcube/plugin-installer": true
+        },
+        "policy": {
+            "advisories": {
+                "ignore-id": {
+                    "PKSA-cnsr-z4mf-dxg5": "GHSA-pj59-fvjc-74pp, masterminds/html5 <=2.11.0: a dependency of the Roundcube core (1.7.0 - 1.7.7 require ~2.9.0), not of GAL Bridge, which does not use the parser; development and CI only, remove once the newest Roundcube 1.7.x allows a fixed release (SECURITY.md GB-32)",
+                    "PKSA-hwqc-tm2g-7g35": "GHSA-6c7p-58mg-f5jv, masterminds/html5 <=2.11.0: a dependency of the Roundcube core (1.7.0 - 1.7.7 require ~2.9.0), not of GAL Bridge, which does not use the parser; development and CI only, remove once the newest Roundcube 1.7.x allows a fixed release (SECURITY.md GB-32)"
+                }
+            }
         }
     }
 }

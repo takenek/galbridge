@@ -176,7 +176,12 @@ registered on Packagist right after the repository becomes public.
      `e2e`. Refresh them at least with every release.
    * Review the entries of the register in SECURITY.md whose review date has passed, and the
      advisories of the development dependencies (`composer audit` in CI; raise the lower bounds in
-     `composer.json` when a release with an advisory is still allowed).
+     `composer.json` when a release with an advisory is still allowed). An advisory of a package
+     that only the Roundcube core requires, and that no GAL Bridge release can avoid, may be
+     ignored **by its ID** in `composer.json` (`config.policy.advisories.ignore-id`, each ID with
+     its reason; never a package, severity or switch) with an entry in that register and a CI step
+     that fails once the newest core no longer installs an affected release – as for
+     `masterminds/html5` (GB-32). Remove the exception when that step fails.
 4. **Version bump** in one commit:
    * `galbridge::info()` in `galbridge.php` – `'version' => 'X.Y.Z'`;
    * the `v=X.Y.Z` lines of README section 2.1 and of docs/INSTALLATION.md section 2.1 – the same

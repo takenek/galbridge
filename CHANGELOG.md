@@ -5,6 +5,18 @@ semantic versioning.
 
 ## [Unreleased]
 
+### Continuous integration
+- Every CI job and Dependabot's Composer updates had stopped resolving on 2026-12-13: Packagist
+  published two advisories of `masterminds/html5` 2.11.0 and earlier (GHSA-pj59-fvjc-74pp,
+  GHSA-6c7p-58mg-f5jv), and every Roundcube 1.7 release (1.7.0 – 1.7.7) requires `~2.9.0`, which
+  Composer then refuses to install. The package is a dependency of the Roundcube core; GAL Bridge
+  does not use it. `composer.json` now ignores exactly these two advisories by ID (root-only
+  configuration: an installation that requires the plugin does not get it); any other advisory still
+  blocks and fails `composer audit`, which lists the two as ignored. Job `phpstan` fails once the
+  newest Roundcube 1.7.x installs a fixed release, so that the exception is removed (SECURITY.md
+  GB-32, docs/RELEASING.md step 3).
+- Dependabot checks Composer and the GitHub Actions daily instead of weekly.
+
 ## [1.0.8] – 2026-11-26
 
 The author of iRedMail read the README and said it was too long: most of it could live in a file of

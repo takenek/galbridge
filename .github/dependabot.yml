@@ -1,9 +1,12 @@
 version: 2
 updates:
+  # Daily: a release of a development dependency or an action that fixes a problem is proposed the
+  # next day. Security advisories are checked by CI's daily "composer audit" (scheduled run), which
+  # also sees the dependencies of the Roundcube core that Dependabot's alerts do not.
   - package-ecosystem: "composer"
     directory: "/"
     schedule:
-      interval: "weekly"
+      interval: "daily"
     # No committed lockfile: update composer.json while retaining supported ranges.
     # Set explicitly because Dependabot does not classify roundcube-plugin as library.
     versioning-strategy: "widen"
@@ -11,5 +14,5 @@ updates:
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "weekly"
+      interval: "daily"
     # Dependabot updates full commit SHAs and their inline version comments.
