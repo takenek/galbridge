@@ -33,7 +33,7 @@ another account (docs/OPERATIONS.md 5, "From 1.0.8 to 1.0.9").
   standard streams, is its controlling terminal (also with every stream redirected) or is open on
   another descriptor. That refusal is a guard against the mistake, not a protection: whoever ran
   the old form on a server whose web server user may be compromised should end that root session
-  (docs/OPERATIONS.md 5).
+  (docs/OPERATIONS.md 5). Advisory GHSA-9cxh-7vgf-vm8x.
 - **The MySQL DSN parameter `charset` accepts only `utf8mb4` and `utf8`.** Any alphanumeric value
   was accepted. In a multi-byte character set whose second byte can be a backslash the client's
   escaping can be undone: with `charset=gb18030` and a PHP without the fixes of 2026-12-17
@@ -41,11 +41,12 @@ another account (docs/OPERATIONS.md 5, "From 1.0.8 to 1.0.9").
   `PDO::quote()` – the search words of the address book included – could end its literal. The
   default (`utf8mb4`) was never affected; a refused value disables every book (`diag` FAIL).
   (`utf8mb3` is refused as well: mysqlnd does not know that name, every connection would fail.)
+  Advisory GHSA-3xrr-fr6j-m9wf.
 - **The DSN no longer goes onto a command line** in 2.3: the documented command put the role's
   password into the arguments of `sed`, which every local account can read from
   `/proc/<pid>/cmdline`. `sed` now reads the line from a file of root; the block changes nothing
   unless the grant output holds exactly one DSN line and the configuration still has the empty one,
-  and shreds the files of root only once the line is in place.
+  and shreds the files of root only once the line is in place. Advisory GHSA-m88m-6m6c-gjq2.
 
 ### Documentation
 - **Composer**: 2.11.4 or later from getcomposer.org, installed only when its SHA-256 matches (2.1; the
@@ -313,7 +314,7 @@ section 5, "From 1.0.3 to 1.0.4", lists what to check on an existing installatio
   the file's location on Debian 13, how to check it (`pg_hba_file_rules`), reload it and test that
   both kinds of connection are rejected; `diag`'s INFO "other databases" says that it cannot read
   `pg_hba.conf`. The grant template, config.inc.php.dist (also for the socket DSN) and SECURITY.md
-  say the same.
+  say the same. Advisory GHSA-xwvg-jg7q-fjqm (published with 1.0.9).
 - **The connection limit on iRedMail.** README 2.2, `diag` and the grant templates told
   administrators to size `--connection-limit` to the PHP-FPM pool, which iRedMail sets to 100 –
   while on Debian and Ubuntu its MariaDB keeps `max_connections = 151` and its PostgreSQL 100, shared

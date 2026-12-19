@@ -1002,8 +1002,9 @@ the tag `v1.0.9`, including the release checks: <https://github.com/takenek/galb
 and `check-archive.php` (61 entries) before the push; GitHub reports its signature as verified, and
 the GitHub release is immutable. Packagist lists `v1.0.9` at `2a3b4f5` (source and dist), and its
 archive holds exactly the files of `git archive v1.0.9`; the badge `packagist-v1.0.9.svg` is served
-(HTTP 200, `image/svg+xml`). Draft security advisories for the `### Security` entries of 1.0.9 and
-for the 1.0.4 `pg_hba.conf` fix (docs/RELEASING.md step 11) wait for the maintainer's publication.
+(HTTP 200, `image/svg+xml`). The GitHub security advisories for the `### Security` entries of 1.0.9
+(GHSA-9cxh-7vgf-vm8x, GHSA-3xrr-fr6j-m9wf, GHSA-m88m-6m6c-gjq2) and for the 1.0.4 `pg_hba.conf` fix
+(GHSA-xwvg-jg7q-fjqm; docs/RELEASING.md step 11) were published on 2026-12-19, after the release.
 
 ## 7. Not available / not tested
 
