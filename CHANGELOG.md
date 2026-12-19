@@ -16,6 +16,11 @@ semantic versioning.
   newest Roundcube 1.7.x installs a fixed release, so that the exception is removed (SECURITY.md
   GB-32, docs/RELEASING.md step 3).
 - Dependabot checks Composer and the GitHub Actions daily instead of weekly.
+- Composer 2.11.4 in CI (was 2.11.2): 2.11.3 and 2.11.4 fix GHSA-374h-4mh9-7rpm and
+  GHSA-9hpw-685q-356f (code execution when Composer runs in an untrusted project directory), and
+  2.11.4 the `TypeError` of 2.11.3 with installer plugins such as `roundcube/plugin-installer`. Taken
+  before the 14 days of docs/RELEASING.md step 3, which now allow that for a security fix; its
+  SHA-256 is the one getcomposer.org and the GitHub release publish.
 
 ## [1.0.8] – 2026-11-26
 

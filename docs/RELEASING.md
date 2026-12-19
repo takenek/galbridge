@@ -171,9 +171,11 @@ registered on Packagist right after the repository becomes public.
      after a local run of the database matrix against it (`docs/TESTING.md` section 2), together with
      INSTALLATION.md section 1. Further pins: the gitleaks
      release with its SHA-256 (from the checksums file of the release), `COMPOSER_VERSION` with
-     `COMPOSER_SHA256` (from `https://getcomposer.org/download/<version>/composer.phar.sha256sum`; take
-     a release that is at least 14 days old) and the SHA-256 of each Roundcube tarball of the job
-     `e2e`. Refresh them at least with every release.
+     `COMPOSER_SHA256` (from `https://getcomposer.org/download/<version>/composer.phar.sha256sum`,
+     the same as the digest of `composer.phar` of the GitHub release; take a release that is at
+     least 14 days old – unless the pinned version has a security advisory: then the newest patch
+     release that fixes it, as for 2.11.4 on 2026-12-19) and the SHA-256 of each Roundcube tarball
+     of the job `e2e`. Refresh them at least with every release.
    * Review the entries of the register in SECURITY.md whose review date has passed, and the
      advisories of the development dependencies (`composer audit` in CI; raise the lower bounds in
      `composer.json` when a release with an advisory is still allowed). An advisory of a package

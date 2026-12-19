@@ -110,8 +110,8 @@ defaults:
 env:
   # https://getcomposer.org/download/<version>/composer.phar and its published SHA-256
   # (composer.phar.sha256sum next to it); refresh both together (docs/RELEASING.md step 3)
-  COMPOSER_VERSION: '2.11.2'
-  COMPOSER_SHA256: dd158c0afd41d15fac89e1b4e47b5d42911fe316c3687cd5edac98319b25d028
+  COMPOSER_VERSION: '2.11.4'
+  COMPOSER_SHA256: 564e8ef1c09f08d3e3244b652e61379ee5153a8ea014debce0490ac9f81ec8de
 
 jobs:
   tests:
