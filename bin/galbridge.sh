@@ -15,7 +15,8 @@
  * to read the plugin configuration); grants as root with --allow-root:
  *   sudo -u www-data plugins/galbridge/bin/galbridge.sh diag
  *   sudo -u www-data plugins/galbridge/bin/galbridge.sh diag --user=jan.kowalski@example.com
- *   (without sudo, as root: runuser -u www-data -- plugins/galbridge/bin/galbridge.sh diag ...)
+ *   (without sudo, as root: runuser --pty -u www-data -- plugins/galbridge/bin/galbridge.sh diag ...;
+ *   --pty: a terminal of its own - the tool refuses a terminal that belongs to another account)
  *   umask 077; plugins/galbridge/bin/galbridge.sh grants --allow-root --driver=mysql > /root/galbridge-grants.sql
  * The SQL of grants goes to standard output (the file, readable by root only), its DSN line - with
  * the password - to standard error (the terminal), never into the file.
@@ -81,6 +82,67 @@ function galbridge_cli_euid(): ?int
     // "Uid:" real, effective, saved, filesystem
     if (is_string($status) && preg_match('/^Uid:\s+\d+\s+(\d+)\s/m', $status, $m) === 1) {
         return (int) $m[1];
+    }
+    return null;
+}
+
+/**
+ * A terminal this process holds that belongs to another account, or null: its standard streams, its
+ * controlling terminal (tty_nr of /proc/self/stat - a terminal reached through /dev/tty even when
+ * every standard stream is redirected) and any other descriptor (/proc/self/fd). Without /proc:
+ * the standard streams, and a controlling terminal that opens while none of them is a terminal of
+ * this user. (Runs before the plugin's classes may be loaded: no autoloader here.)
+ */
+function galbridge_cli_foreign_terminal(int $uid): ?string
+{
+    $own = [];
+    foreach (['standard input' => STDIN, 'standard output' => STDOUT, 'standard error' => STDERR] as $name => $stream) {
+        $stat = @fstat($stream);
+        if (!stream_isatty($stream) || !is_array($stat)) {
+            continue;
+        }
+        if ((int) $stat['uid'] !== $uid) {
+            return "the terminal of its {$name} (owner uid " . (int) $stat['uid'] . ')';
+        }
+        $own[(int) $stat['rdev']] = true;
+    }
+    $proc = is_readable('/proc/self/stat') ? @file_get_contents('/proc/self/stat') : false;
+    if (is_string($proc) && ($close = strrpos($proc, ')')) !== false) {
+        // after "pid (comm)": state ppid pgrp session tty_nr ...
+        $fields = preg_split('/\s+/', trim(substr($proc, $close + 1))) ?: [];
+        $tty = (int) ($fields[4] ?? 0);
+        if ($tty !== 0 && !isset($own[$tty])) {
+            $major = ($tty >> 8) & 0xfff;
+            $minor = ($tty & 0xff) | (($tty >> 12) & 0xfff00);
+            $path = match (true) {
+                $major >= 136 && $major <= 143 => '/dev/pts/' . (($major - 136) * 256 + $minor),
+                $major === 4 && $minor < 64 => '/dev/tty' . $minor,
+                $major === 4 => '/dev/ttyS' . ($minor - 64),
+                default => '',
+            };
+            $stat = $path !== '' ? @stat($path) : false;
+            if (!is_array($stat) || (int) $stat['rdev'] !== $tty) {
+                return 'its controlling terminal (device ' . $major . ':' . $minor . ', owner unknown)';
+            }
+            if ((int) $stat['uid'] !== $uid) {
+                return "its controlling terminal {$path} (owner uid " . (int) $stat['uid'] . ')';
+            }
+        }
+        foreach (@scandir('/proc/self/fd') ?: [] as $fd) {
+            $target = ctype_digit($fd) && (int) $fd > 2 ? @readlink('/proc/self/fd/' . $fd) : false;
+            if (is_string($target) && preg_match('~^/dev/(pts/[0-9]+|tty[A-Za-z0-9]*|console)$~D', $target) === 1) {
+                $stat = @stat($target);
+                if (!is_array($stat) || (int) $stat['uid'] !== $uid) {
+                    return "the terminal {$target} on its descriptor {$fd}";
+                }
+            }
+        }
+        return null;
+    }
+    $tty = $own === [] ? @fopen('/dev/tty', 'r') : false;
+    if ($tty !== false) {
+        fclose($tty);
+        return 'its controlling terminal (no standard stream is a terminal of its own)';
     }
     return null;
 }
@@ -341,13 +403,39 @@ if ($galbridgeRoot) {
                   . "  umask 077; plugins/galbridge/bin/galbridge.sh grants --allow-root --driver=mysql|pgsql ... > /root/galbridge-grants.sql\n"
                 : "galbridge.sh must not run as root: it loads PHP code from the plugin and the Roundcube directory.\n"
                   . "Run it as the web server user, e.g.  sudo -u www-data plugins/galbridge/bin/galbridge.sh diag\n"
-                  . "(without sudo:  runuser -u www-data -- plugins/galbridge/bin/galbridge.sh diag)\n"
+                  . "(without sudo:  runuser --pty -u www-data -- plugins/galbridge/bin/galbridge.sh diag)\n"
                   . "(--allow-root overrides this when all of that code is owned by root and writable by nobody else).\n"));
         exit(1);
     }
     $unsafe = galbridge_cli_plugin_problem($galbridgePlugin, [0]);
     if ($unsafe !== null) {
         galbridge_cli_refuse($unsafe);
+    }
+} else {
+    // A terminal of another account - root's, handed down by runuser or su without a
+    // pseudo-terminal of its own (--pty), or by sudo without use_pty: this process, and code that
+    // a compromised web application gets into it (a PHP file the web server user can write),
+    // could take that terminal over, read what is typed into it and, where the kernel still allows
+    // TIOCSTI (before Linux 6.2, or later kernels built or set to keep it), type commands into
+    // root's shell. Refused before any class or configuration file is loaded - a guard against
+    // that mistake, not a protection: a process of the same user that is already running can grab
+    // the terminal (ptrace, pidfd_getfd) before PHP gets here. "runuser --pty" and sudo with
+    // use_pty give the process a terminal of its own, owned by its user; "setsid -w" with
+    // redirected streams gives it none.
+    $galbridgeForeign = galbridge_cli_foreign_terminal((int) $galbridgeUid);
+    if ($galbridgeForeign !== null) {
+        $galbridgeUser = function_exists('posix_getpwuid') ? (string) (posix_getpwuid((int) $galbridgeUid)['name'] ?? '') : '';
+        $galbridgeUser = galbridge_cli_printable($galbridgeUser !== '' ? $galbridgeUser : 'www-data');
+        $galbridgeRun = 'plugins/galbridge/bin/galbridge.sh ' . galbridge_cli_printable($galbridgeCommand !== '' ? $galbridgeCommand : 'diag');
+        fwrite(STDERR, 'galbridge.sh: ' . galbridge_cli_printable($galbridgeForeign) . " belongs to another account,\n"
+            . "which a process of this user must not hold. Start it with a terminal of its own:\n"
+            . "  runuser --pty -u {$galbridgeUser} -- {$galbridgeRun} ...\n"
+            . "or detached from every terminal:\n"
+            . "  runuser -u {$galbridgeUser} -- setsid -w {$galbridgeRun} ... < /dev/null "
+            . ($galbridgeCommand === 'grants' ? "> FILE 2> DSN-FILE\n" : "2>&1 | cat\n")
+            . "(sudo -u {$galbridgeUser} ... gives it a terminal of its own only with use_pty: the default from sudo 1.9.14,\n"
+            . "set in Debian's sudoers; otherwise add \"Defaults use_pty\" or use runuser --pty)\n");
+        exit(1);
     }
 }
 

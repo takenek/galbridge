@@ -15,7 +15,7 @@
 -- terminal (standard error), never into the file. Review the file as README 2.2 describes and run
 -- it as the postgres superuser, connected to the vmail database. Root's shell reads the file, so
 -- the postgres account needs no access to it, and -X keeps the commands of a ~/.psqlrc out:
---   runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d vmail < /root/galbridge-grants.sql
+--   runuser -u postgres -- setsid -w psql -X -v ON_ERROR_STOP=1 -d vmail < /root/galbridge-grants.sql 2>&1 | cat
 -- (iRedMail's pg_hba.conf ends with "local all all md5" and "host all all 0.0.0.0/0 md5": password
 -- logins are accepted over the unix socket and from every IPv4 address that listen_addresses lets
 -- in, for every database. README 2.2 gives the four lines that limit this role to the vmail database
@@ -35,7 +35,7 @@
 --    plugins/galbridge/config.inc.php if that is the one in use - never both), e.g.
 --      $config['galbridge_db_dsn'] = 'pgsql://galbridge:PASSWORD@127.0.0.1/vmail';
 --    and check it:  sudo -u www-data plugins/galbridge/bin/galbridge.sh diag
---    (without sudo, as root:  runuser -u www-data -- plugins/galbridge/bin/galbridge.sh diag)
+--    (without sudo, as root:  runuser --pty -u www-data -- plugins/galbridge/bin/galbridge.sh diag)
 --
 -- Column-level grants: the role can read ONLY the columns listed here - never mailbox.password,
 -- recovery_email, allow_nets, settings or any other column. "SELECT *" is impossible by design.

@@ -392,6 +392,18 @@ final class DsnPolicyTest extends TestCase
             'certificate path with a semicolon' => ["mysql://{$u}@db.example.net/vmail?ca=/etc/ssl/ca.pem%3Bhost%3Devil&verify_server_cert=1", '"ca"'],
             'application name with a blank' => ["pgsql://{$u}@127.0.0.1/vmail?application_name=gal%20host%3Ddb.evil.example", 'application_name'],
             'charset with a semicolon' => ["mysql://{$u}@127.0.0.1/vmail?charset=utf8mb4%3Bhost%3Ddb.evil.example", 'charset'],
+            // a multi-byte character set whose second byte can be a backslash: the escaping of
+            // PDO::quote() can be undone (mysqlnd CVE-2026-151070, gb18030), and so can that of any
+            // other such set; only UTF-8 is accepted
+            'charset gb18030' => ["mysql://{$u}@127.0.0.1/vmail?charset=gb18030", 'only utf8mb4'],
+            'charset gbk' => ["mysql://{$u}@127.0.0.1/vmail?charset=gbk", 'only utf8mb4'],
+            'charset big5' => ["mysql://{$u}@127.0.0.1/vmail?charset=big5", 'only utf8mb4'],
+            'charset sjis' => ["mysql://{$u}@127.0.0.1/vmail?charset=sjis", 'only utf8mb4'],
+            'charset cp932' => ["mysql://{$u}@127.0.0.1/vmail?charset=cp932", 'only utf8mb4'],
+            'charset latin1' => ["mysql://{$u}@127.0.0.1/vmail?charset=latin1", 'only utf8mb4'],
+            'charset utf8mb4 with a suffix' => ["mysql://{$u}@127.0.0.1/vmail?charset=utf8mb4x", 'only utf8mb4'],
+            // mysqlnd knows utf8mb3 only as "utf8": the name would fail every connection
+            'charset utf8mb3' => ["mysql://{$u}@127.0.0.1/vmail?charset=utf8mb3", 'only utf8mb4'],
             'verify_server_cert that is no switch' => ["mysql://{$u}@db.example.net/vmail?ca=/etc/ssl/ca.pem&verify_server_cert=maybe", 'verify_server_cert'],
             // user
             'user with a blank' => ['pgsql://gal%20bridge:' . self::PASSWORD . '@127.0.0.1/vmail', 'user name'],
@@ -428,6 +440,8 @@ final class DsnPolicyTest extends TestCase
             "mysql://{$u}@unix(/run/mysqld/mysqld.sock)/vmail",
             "mysql://{$u}@[::1]:3306/vmail",
             "mysql://{$u}@127.0.0.1/vmail?charset=utf8mb4&timeout=5",
+            "mysql://{$u}@127.0.0.1/vmail?charset=UTF8MB4",
+            "mysql://{$u}@127.0.0.1/vmail?charset=utf8",
             "mysql://{$u}@db.example.net/vmail?ca=/etc/ssl/certs/vmail-db-ca.pem&verify_server_cert=1&cert=/etc/roundcube/galbridge-client.pem&key=/etc/roundcube/galbridge-client.key",
             "mysql://{$u}@db.example.net/vmail?capath=/etc/ssl/certs&verify_server_cert=1&cipher=ECDHE-RSA-AES256-GCM-SHA384",
             "pgsql://{$u}@127.0.0.1/vmail",

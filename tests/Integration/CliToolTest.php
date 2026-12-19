@@ -1501,8 +1501,9 @@ final class CliToolTest extends TestCase
             self::assertSame('', $out, 'no statement, no password, no check');
             self::assertStringStartsWith('galbridge.sh must not run as root: it loads PHP code from the plugin and the Roundcube directory.', $err);
             self::assertStringContainsString('sudo -u www-data', $err);
-            // 1.0.4: iRedMail does not install sudo - the message names the form without it
-            self::assertStringContainsString('runuser -u www-data -- plugins/galbridge/bin/galbridge.sh diag', $err);
+            // 1.0.4: iRedMail does not install sudo - the message names the form without it, and
+            // 1.0.9 with a terminal of its own (testTheScriptRefusesATerminalOfAnotherAccount)
+            self::assertStringContainsString('runuser --pty -u www-data -- plugins/galbridge/bin/galbridge.sh diag', $err);
         }
         // grants is meant to run as root - with --allow-root, which checks the code first (second
         // verification pass, F-02): the refusal says how
@@ -1516,6 +1517,90 @@ final class CliToolTest extends TestCase
         [$code, $out] = self::cli(['grants', '--driver=mysql'], $env);
         self::assertSame(0, $code);
         self::assertStringContainsString('CREATE USER', $out);
+    }
+
+    /**
+     * 1.0.9: "runuser -u www-data --" without --pty hands root's terminal to the web server user's
+     * process (and to code a compromised web application gets into it): the script refuses a
+     * terminal of another account - on a standard stream, as its controlling terminal (also with
+     * every stream redirected) or on another descriptor - before it loads anything. A terminal of
+     * its own (runuser --pty, sudo's use_pty) or none at all (setsid -w, streams redirected) is
+     * accepted.
+     */
+    #[Group('root')]
+    public function testTheScriptRefusesATerminalOfAnotherAccount(): void
+    {
+        if (!self::isRoot()) {
+            self::markTestSkipped('needs root (a terminal of root, a process of another user)');
+        }
+        $script = trim((string) shell_exec('command -v script 2>/dev/null'));
+        $setpriv = trim((string) shell_exec('command -v setpriv 2>/dev/null'));
+        $setsid = trim((string) shell_exec('command -v setsid 2>/dev/null'));
+        if ($script === '' || $setpriv === '' || $setsid === '') {
+            self::markTestSkipped('needs script, setpriv and setsid (util-linux)');
+        }
+        // the script and its classes in a directory uid 65534 can read (CI's root run works on a
+        // copy in a directory of root only)
+        $dir = sys_get_temp_dir() . '/galbridge-tty-' . bin2hex(random_bytes(6));
+        self::assertTrue(mkdir($dir, 0o755));
+        chmod($dir, 0o755);
+        [$copied] = self::exec(['cp', '-R', self::pluginDir() . '/bin', self::pluginDir() . '/lib', $dir . '/']);
+        self::assertSame(0, $copied);
+        [$opened] = self::exec(['chmod', '-R', 'a+rX', $dir]);
+        self::assertSame(0, $opened);
+        $tool = $dir . '/bin/galbridge.sh';
+        $as = [$setpriv, '--reuid=65534', '--regid=65534', '--clear-groups', '--inh-caps=-all'];
+        try {
+            [$readable] = self::exec([...$as, PHP_BINARY, '-r', 'exit(is_readable($argv[1]) ? 0 : 1);', $tool]);
+            self::assertSame(0, $readable, 'uid 65534 can run PHP and read the copy');
+            $this->assertTheTerminalOfAnotherAccountIsRefused($script, $setsid, $as, $tool, $dir);
+        } finally {
+            self::exec(['rm', '-rf', '--', $dir]);
+        }
+    }
+
+    /**
+     * @param list<string> $as
+     */
+    private function assertTheTerminalOfAnotherAccountIsRefused(string $script, string $setsid, array $as, string $tool, string $dir): void
+    {
+        $q = static fn (array $argv): string => implode(' ', array_map('escapeshellarg', $argv));
+        $env = [...getenv(), 'ROUNDCUBE_INSTALL_PATH' => '/nonexistent-roundcube'];
+        $run = [PHP_BINARY, '-d', 'display_errors=stderr', $tool, 'diag'];
+        $log = $dir . '/out.txt';
+        // 1. a pseudo-terminal of root (script runs as root) on every stream
+        [$code, $out] = self::exec([$script, '-qec', $q([...$as, ...$run]) . '; echo "rc=$?"', '/dev/null'], null, $env);
+        $out = str_replace("\r", '', $out);
+        self::assertSame(0, $code);
+        self::assertStringContainsString('galbridge.sh: the terminal of its standard input (owner uid 0) belongs to another account', $out);
+        self::assertStringContainsString('runuser --pty -u nobody -- plugins/galbridge/bin/galbridge.sh diag ...', $out);
+        self::assertStringContainsString('runuser -u nobody -- setsid -w plugins/galbridge/bin/galbridge.sh diag ... < /dev/null 2>&1 | cat', $out);
+        self::assertStringContainsString('only with use_pty', $out);
+        self::assertStringContainsString("rc=1\n", $out);
+        self::assertStringNotContainsString('Roundcube not found', $out, 'refused before anything else');
+        // 2. every stream redirected, root's terminal still the controlling one: refused as well
+        [$code, $out] = self::exec([$script, '-qec', $q([...$as, ...$run]) . ' < /dev/null > ' . escapeshellarg($log) . ' 2>&1; echo "rc=$?"', '/dev/null'], null, $env);
+        self::assertSame(0, $code);
+        self::assertStringContainsString("rc=1\n", str_replace("\r", '', $out));
+        $logged = (string) file_get_contents($log);
+        self::assertStringContainsString('galbridge.sh: its controlling terminal /dev/pts/', $logged);
+        self::assertStringContainsString('(owner uid 0) belongs to another account', $logged);
+        self::assertStringNotContainsString('Roundcube not found', $logged);
+        // 3. ... and with setsid -w (no controlling terminal) it runs
+        [, $out] = self::exec([$script, '-qec', $q([...$as, $setsid, '-w', ...$run]) . ' < /dev/null > ' . escapeshellarg($log) . ' 2>&1; echo "rc=$?"', '/dev/null'], null, $env);
+        $logged = (string) file_get_contents($log);
+        self::assertStringNotContainsString('belongs to another account', $logged);
+        self::assertStringContainsString('Roundcube not found', $logged);
+        // 4. a pseudo-terminal of its own (script runs as uid 65534): not refused for the terminal
+        [, $out] = self::exec([...$as, $script, '-qec', $q($run) . '; echo "rc=$?"', '/dev/null'], null, $env);
+        $out = str_replace("\r", '', $out);
+        self::assertStringNotContainsString('belongs to another account', $out);
+        self::assertStringContainsString('Roundcube not found', $out);
+        // 5. no terminal at all (pipes, a new session): not refused either
+        [$code, , $err] = self::exec([$setsid, '-w', ...$as, ...$run], null, $env);
+        self::assertSame(1, $code);
+        self::assertStringNotContainsString('belongs to another account', $err);
+        self::assertStringContainsString('Roundcube not found', $err);
     }
 
     /**

@@ -33,7 +33,7 @@
 --    in use - never both), e.g.
 --      $config['galbridge_db_dsn'] = 'mysql://galbridge:PASSWORD@localhost/vmail';
 --    and check it:  sudo -u www-data plugins/galbridge/bin/galbridge.sh diag
---    (without sudo, as root:  runuser -u www-data -- plugins/galbridge/bin/galbridge.sh diag)
+--    (without sudo, as root:  runuser --pty -u www-data -- plugins/galbridge/bin/galbridge.sh diag)
 --
 -- Column-level grants: the account can read ONLY the columns listed here - never mailbox.password,
 -- recovery_email, allow_nets, settings or any other column. "SELECT *" is impossible by design.

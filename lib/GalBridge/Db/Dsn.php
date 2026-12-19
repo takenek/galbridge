@@ -85,7 +85,13 @@ final class Dsn
             'key' => self::PATH,
             'cipher' => '/^[A-Za-z0-9_:+!@.-]{1,255}$/D',
             'verify_server_cert' => '/^(0|1|true|false|on|off|yes|no)$/iD',
-            'charset' => '/^[A-Za-z0-9_]{1,32}$/D',
+            // UTF-8 only: in a multi-byte character set whose second byte can be a backslash
+            // (gb18030, gbk, big5, sjis, cp932) the client's escaping can be undone by the server,
+            // and every value rcube_db inlines through PDO::quote() - search words included -
+            // could end its literal (mysqlnd CVE-2026-151070 for gb18030, fixed in PHP 8.2.37,
+            // 8.3.38, 8.4.29, 8.5.14; never in 8.1)
+            // (utf8mb3 is no name mysqlnd knows: it would fail every connection)
+            'charset' => '/^(utf8mb4|utf8)$/iD',
             'timeout' => '/^[A-Za-z0-9.+-]{0,16}$/D',
         ],
     ];
@@ -437,6 +443,9 @@ final class Dsn
             }
             $seen[$name] = rawurldecode($parts[1]);
             if (preg_match($pattern, $seen[$name]) !== 1) {
+                if ($name === 'charset') {
+                    throw new GalBridgeException('config_invalid', 'invalid value of the DSN parameter "charset": only utf8mb4 (or utf8) is accepted - in other multi-byte character sets the quoting of search words can be undone');
+                }
                 throw new GalBridgeException('config_invalid', 'invalid value of the DSN parameter "' . $name . '"');
             }
         }

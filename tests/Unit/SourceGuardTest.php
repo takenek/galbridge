@@ -58,8 +58,9 @@ final class SourceGuardTest extends TestCase
         'stream_context_create' => [self::CLI],
         // files: the command line tool reads its SQL templates and looks at the installation, and the
         // script reads /proc/self/status (the user of the process) and lists the directories whose
-        // owner it checks before anything is loaded as root; nothing writes
-        'fopen' => [self::CLI], 'file_get_contents' => [self::CLI, self::SCRIPT], 'scandir' => [self::CLI, self::SCRIPT],
+        // owner it checks before anything is loaded as root, and - where /proc is missing - opens
+        // /dev/tty to see whether a terminal of another account controls it; nothing writes
+        'fopen' => [self::CLI, self::SCRIPT], 'file_get_contents' => [self::CLI, self::SCRIPT], 'scandir' => [self::CLI, self::SCRIPT],
         'fwrite' => [self::CLI, self::SCRIPT],
         'file_put_contents' => [], 'fputs' => [], 'unlink' => [], 'rename' => [], 'mkdir' => [], 'rmdir' => [], 'chmod' => [], 'chown' => [],
         'chgrp' => [], 'touch' => [], 'copy' => [], 'tempnam' => [], 'tmpfile' => [], 'readfile' => [], 'file' => [], 'glob' => [],

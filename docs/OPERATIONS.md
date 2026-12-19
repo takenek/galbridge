@@ -28,8 +28,9 @@ A configuration in `config/galbridge.inc.php` is not touched; one in `plugins/ga
 stays as well (`tar -x` only adds and replaces), but better move it to `config/galbridge.inc.php`
 (2.3).
 
-*Composer* – in an interactive root shell (answer `yes` to the root question; an update asks no
-activation question), or with `COMPOSER_ALLOW_SUPERUSER=1`, **never** from cron or a script without a
+*Composer* – 2.11.4 or later (2.1; 2.11.3 breaks Roundcube's plugin installer) – in an interactive
+root shell (answer `yes` to the root question; an update asks no activation question), or with
+`COMPOSER_ALLOW_SUPERUSER=1`, **never** from cron or a script without a
 terminal: Composer then skips Roundcube's plugin installer, puts the new release into
 `vendor/takenek/galbridge` and leaves `plugins/galbridge` as it was (2.1; `diag` warns, "composer
 copy"):
@@ -47,10 +48,22 @@ or better move the configuration to `config/galbridge.inc.php` and delete the pl
 it; section 2.1).
 
 Either way, then run `sudo -u www-data plugins/galbridge/bin/galbridge.sh diag` (without sudo:
-`runuser -u www-data -- plugins/galbridge/bin/galbridge.sh diag`) from the Roundcube directory (2.7;
+`runuser --pty -u www-data -- plugins/galbridge/bin/galbridge.sh diag`) from the Roundcube directory (2.7;
 as root it is refused); its first line names the release that runs (`[ OK ] GAL Bridge X.Y.Z`).
 There are no plugin tables, so there is no schema update; options added by a new release have
 built-in defaults.
+
+**From 1.0.8 to 1.0.9** – no database step. A DSN parameter `charset` other than `utf8mb4` or
+`utf8` is now refused (every book disabled; `diag` FAIL on its `galbridge_db_dsn` line, log
+`config_invalid`): remove it, or write `charset=utf8mb4`. `galbridge.sh` refuses a terminal that belongs to another account:
+without sudo run it as `runuser --pty -u www-data -- ...` (2, introduction); a sudo before 1.9.14
+needs `Defaults use_pty` in sudoers (Debian's has it). The PostgreSQL commands
+that read the grant file run as `runuser -u postgres -- setsid -w psql ... 2>&1 | cat`. If you
+ran the tool with `runuser` without `--pty` on a server whose web server user may
+be compromised, end that root login session: a process of that user that took the terminal keeps
+it until the terminal is closed. With Composer use
+2.11.4 or later (2.1), and update the core's libraries as "The libraries of the Roundcube core"
+below shows (CHANGELOG).
 
 **From 1.0.7 to 1.0.8** – no plugin, configuration or database step: the README is now the short
 form, and its full text is in docs/INSTALLATION.md, docs/CONFIGURATION.md and docs/OPERATIONS.md
@@ -81,7 +94,7 @@ against the corrected instructions (CHANGELOG):
   `max_connections = 151` and PostgreSQL 100 on Debian and Ubuntu. The 1.0.3 instructions suggested
   the PHP-FPM pool (100). Read the limit from `diag` (`connection limit`, a WARN since 1.0.5) or with
   `mysql -Ne "SELECT max_user_connections FROM mysql.user WHERE user = 'galbridge'"` /
-  `runuser -u postgres -- psql -XAtc "SELECT rolconnlimit FROM pg_roles WHERE rolname = 'galbridge'"`,
+  `runuser --pty -u postgres -- psql -XAtc "SELECT rolconnlimit FROM pg_roles WHERE rolname = 'galbridge'"`,
   and set it back to 25 with the grant set (its second line names the limit it applies):
 
   ```sh
@@ -91,7 +104,7 @@ against the corrected instructions (CHANGELOG):
   plugins/galbridge/bin/galbridge.sh grants --allow-root --driver=mysql --grants-only > /root/galbridge-grants.sql   # PostgreSQL: --driver=pgsql
   # review it as in 2.2, then apply it as the database administrator:
   mysql --binary-mode < /root/galbridge-grants.sql                                          # MariaDB / MySQL
-  runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d vmail < /root/galbridge-grants.sql   # PostgreSQL
+  runuser -u postgres -- setsid -w psql -X -v ON_ERROR_STOP=1 -d vmail < /root/galbridge-grants.sql 2>&1 | cat   # PostgreSQL
   shred -u /root/galbridge-grants.sql
   ```
 
@@ -103,7 +116,7 @@ against the corrected instructions (CHANGELOG):
   connection). Then check the file, reload and run the two test logins of 2.2:
 
   ```sh
-  f=$(runuser -u postgres -- psql -XAtc 'SHOW hba_file')   # Debian 13 (iRedMail 1.8.11): /etc/postgresql/17/main/pg_hba.conf
+  f=$(runuser -u postgres -- setsid -w psql -XAtc 'SHOW hba_file' < /dev/null 2>&1)   # Debian 13 (iRedMail 1.8.11): /etc/postgresql/17/main/pg_hba.conf
   grep -qE '^local[[:space:]]+all[[:space:]]+galbridge[[:space:]]' "$f" || sed -i -E '0,/^local[[:space:]]+all[[:space:]]+all[[:space:]]/s//local      all    galbridge                                       reject          # no login over the unix socket\
   &/' "$f"
   ```
@@ -134,7 +147,7 @@ repository commit before 1.0.2.
   plugins/galbridge/bin/galbridge.sh grants --allow-root --driver=mysql --grants-only > /root/galbridge-grants.sql
   mysql --binary-mode < /root/galbridge-grants.sql                                          # MariaDB / MySQL
   # PostgreSQL: --driver=pgsql, then
-  runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d vmail < /root/galbridge-grants.sql
+  runuser -u postgres -- setsid -w psql -X -v ON_ERROR_STOP=1 -d vmail < /root/galbridge-grants.sql 2>&1 | cat
   ```
 
   It re-creates the view `galbridge_forwardings` materialised and fenced (MariaDB/MySQL
@@ -331,7 +344,7 @@ repository commit before 1.0.2.
    find -L plugins/galbridge \( ! -user root -o -perm /022 \) -print     # must print nothing (section 2.2)
    umask 077
    plugins/galbridge/bin/galbridge.sh grants --allow-root --driver=pgsql --grants-only > /root/galbridge-grants.sql
-   runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d vmail < /root/galbridge-grants.sql
+   runuser -u postgres -- setsid -w psql -X -v ON_ERROR_STOP=1 -d vmail < /root/galbridge-grants.sql 2>&1 | cat
    ```
 
    MariaDB/MySQL: `--driver=mysql` (with the `--account-host`, `--db` and `--role` you used before)
@@ -362,7 +375,7 @@ did): afterwards put the deny rule of 2.6 (and the per-client limits) back – t
 leave a template that still has them alone –, reload nginx and run
 `diag --url=...` (2.6) – plain `diag` does not test the web server. Before a step that alters the
 table `vmail.forwardings`, drop the view – MariaDB/MySQL `DROP VIEW IF EXISTS
-vmail.galbridge_forwardings;`, PostgreSQL `runuser -u postgres -- psql -X -d vmail -c 'DROP VIEW IF
+vmail.galbridge_forwardings;`, PostgreSQL `runuser --pty -u postgres -- psql -X -d vmail -c 'DROP VIEW IF
 EXISTS galbridge_forwardings;'` – and apply `grants --allow-root --driver=mysql|pgsql --grants-only`
 afterwards, as root, with the options the role was created with (`--role`, `--db`,
 `--account-host`, `--connection-limit`: without it the limit becomes 25, as the second line of the
@@ -408,10 +421,37 @@ editions it stops with the `ext-ldap` error of 2.1 ("ATTENTION: Update dependenc
 `installto.sh` ends with `ERROR: Failed to execute command: ... bin/update.sh ...` (exit code 1) –
 the files are copied and the database step has run, only the libraries are left – and the new core
 runs with the libraries of the old release. Run it yourself, as root in the Roundcube directory and
-in an interactive shell (answer `yes`; a script sets `COMPOSER_ALLOW_SUPERUSER=1`, 2.1):
-`composer update --no-dev --prefer-dist --ignore-platform-req=ext-ldap` (it updates Roundcube's
-libraries as `update.sh` would have done, and GAL Bridge within `^1.0`: compare the files with the
-verified tag, 2.1, and run `diag`).
+in an interactive shell (answer `yes`; a script sets `COMPOSER_ALLOW_SUPERUSER=1`, 2.1), with the
+commands of "The libraries of the Roundcube core" below – they update Roundcube's libraries as
+`update.sh` would have done, and GAL Bridge within `^1.0`: compare the files with the verified tag,
+2.1, and run `diag`.
+
+**The libraries of the Roundcube core.** Roundcube 1.7.0 – 1.7.7 require `masterminds/html5`
+`~2.9.0`, a release with advisories (SECURITY.md, "Supported versions"), and Composer 2.9 and later
+refuse to install such a release: a full `composer update` in the Roundcube directory stops with
+`found masterminds/html5[2.9.0] but these were not loaded, because they are affected by security
+advisories` (a partial one, `composer update ... takenek/galbridge`, is not affected). Roundcube's
+release branch already allows `^2.9`; until its next release make the same change in Roundcube's
+`composer.json`. The release tarball also holds `kolab/net_ldap3` without its `.git` directory,
+which Composer cannot update in place (in an interactive shell it asks `Would you like to try
+reinstalling the package instead [yes]?`, without a terminal it fails): removed first, it is
+installed afresh. With Composer 2.11.4 or later (2.1), as root in an interactive shell:
+
+```sh
+cd /opt/www/roundcubemail
+composer require --no-update --ignore-platform-req=ext-ldap "masterminds/html5:^2.9"   # until Roundcube's next release (its release branch has ^2.9)
+rm -rf vendor/kolab/net_ldap3                                                         # installed afresh by the update below
+composer update --no-dev --prefer-dist --ignore-platform-req=ext-ldap
+composer audit                                                                        # must print "No security vulnerability advisories found."
+```
+
+This also replaces the other libraries of Roundcube 1.7.7 that have advisories (`guzzlehttp/guzzle`,
+`league/commonmark`). Never switch Composer's advisory blocking off instead
+(`--no-security-blocking`, `policy.advisories.block` set to false), as its message suggests: every
+other package with an advisory would get in as well. On a Roundcube whose GAL Bridge came from the
+release archive the same commands update the core's libraries; the `composer update` rewrites
+`vendor/autoload.php`, so from then on `installto.sh` leaves `vendor/` to Composer and these
+commands follow every Roundcube upgrade.
 
 Only if you install a release into a new directory and switch the symlink yourself, copy the plugin
 and its configuration into the new tree first, otherwise the directory silently disappears:
@@ -455,7 +495,7 @@ files with the verified tag (2.1).
    DROP USER 'galbridge'@'localhost';
    DROP VIEW IF EXISTS vmail.galbridge_forwardings;
    ```
-   PostgreSQL, as `postgres` (`runuser -u postgres -- psql -X`, then):
+   PostgreSQL, as `postgres` (`runuser --pty -u postgres -- psql -X`, then):
    ```sql
    \c vmail
    DROP OWNED BY galbridge;   -- revokes its privileges in vmail, including CONNECT
@@ -496,7 +536,7 @@ files with the verified tag (2.1).
 ## 7. Troubleshooting
 
 Start with `sudo -u www-data plugins/galbridge/bin/galbridge.sh diag --user=<login>` (without sudo:
-`runuser -u www-data -- plugins/galbridge/bin/galbridge.sh diag --user=<login>`, section 2) in the
+`runuser --pty -u www-data -- plugins/galbridge/bin/galbridge.sh diag --user=<login>`, section 2) in the
 Roundcube directory; it shows the cause of almost every "empty directory".
 
 | Symptom | Cause / fix |
@@ -530,7 +570,11 @@ Roundcube directory; it shows the cause of almost every "empty directory".
 | `diag`: FAIL on a `view galbridge_forwardings` line, `schema public`, `role memberships`, `privileges outside`, `role attributes`, `global privileges`, `owned objects` | apply `grants --grants-only` as root (section 5); a membership, a privilege outside the directory, a global privilege or an owned object of a hand-made role has to be revoked or dropped by hand – the line names it |
 | `diag`: FAIL `server-wide test database` (MariaDB/MySQL; log `server_test_database`) | the server has the `test` database of `mariadb-install-db`, open to every account (RHEL, FreeBSD, official tarballs): run `mariadb-secure-installation` ("Remove test database and access to it"), or as the database administrator `DROP DATABASE test; DELETE FROM mysql.db WHERE Db IN ('test', 'test\\_%'); FLUSH PRIVILEGES;` (and drop other `test_*` databases nobody needs). The books keep working meanwhile (section 2.2) |
 | `diag`: FAIL `connect` "Access denied" or "Connection refused" with a DSN that `grants` printed for a server on another port | the DSN names the default port: generate it again with `--port=N` (MariaDB/MySQL with `--host=127.0.0.1`, section 2.2) or add `:N` to the host of the DSN |
+| `galbridge.sh: ... belongs to another account, which a process of this user must not hold` | the tool was started with a terminal of root (or of another account): `runuser` or `su` without `--pty`, or `sudo` without `use_pty` (sudo before 1.9.14 without `Defaults use_pty` in sudoers, e.g. the RHEL 9 family). Run it as `runuser --pty -u www-data -- plugins/galbridge/bin/galbridge.sh ...` (section 2, introduction), or add `Defaults use_pty` to sudoers |
 | Composer: `pear/net_ldap2 ... requires ext-ldap * -> it is missing from your system` | iRedMail's SQL editions: add `--ignore-platform-req=ext-ldap` to every `composer require`, `update` and `remove` (2.1) |
+| Composer: `found masterminds/html5[2.9.0] but these were not loaded, because they are affected by security advisories` | a full `composer update` in a Roundcube 1.7.0 – 1.7.7 directory: allow `masterminds/html5` `^2.9`, as Roundcube's next release does (section 5, "The libraries of the Roundcube core"); never switch the advisory blocking off |
+| Composer: `Roundcube\Composer\ExtensionInstaller::getRoundcubemailInstallPath(): Return value must be of type string, null returned` | Composer 2.11.3 breaks Roundcube's plugin installer: `composer self-update` to 2.11.4 or later (2.1), then repeat the command |
+| Composer: `The .git directory is missing from .../vendor/kolab/net_ldap3` | Roundcube's release tarball holds that library without `.git`: answer `yes` to `Would you like to try reinstalling the package instead`, or `rm -rf vendor/kolab/net_ldap3` and run the update again (section 5) |
 | Composer: `Version check failed! takenek/galbridge requires Roundcube version >= ...` | the core is older than 1.7.0: upgrade Roundcube to the newest 1.7.x first (section 1, docs/MIGRATION.md) |
 | Composer succeeded, but there is no `plugins/galbridge` (the package is in `vendor/takenek/galbridge`) | Composer ran as root without a terminal and disabled its plugins (it printed `Composer plugins have been disabled for safety in this non-interactive session.`): remove the package the same way (`composer remove --ignore-platform-req=ext-ldap takenek/galbridge`, without a terminal), then run the `composer require` of 2.1 again in an interactive root shell, or with `COMPOSER_ALLOW_SUPERUSER=1` |
 | `composer remove` succeeded, but `plugins/galbridge` is still there | Composer ran as root without a terminal (2.1): the package is out of `composer.json` and `composer.lock` – delete the directory (`rm -r plugins/galbridge`) and take `'galbridge'` out of `$config['plugins']` (section 6) |

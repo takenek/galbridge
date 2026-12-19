@@ -61,7 +61,7 @@ is down: take it out of the list at once, then continue with step 2.
    error 700 for a source that no longer exists. (The old plugin added them at runtime only, so
    normally there is nothing to remove.) GAL Bridge adds its own IDs at runtime.
 4. **Verify**: `sudo -u www-data plugins/galbridge/bin/galbridge.sh diag` (without sudo:
-   `runuser -u www-data -- plugins/galbridge/bin/galbridge.sh diag`), `diag --user=<login>` for one
+   `runuser --pty -u www-data -- plugins/galbridge/bin/galbridge.sh diag`), `diag --user=<login>` for one
    user of each kind of book, and `diag --url=https://mail.example.com/mail/` for the web server rule
    (with iRedMail's self-signed certificate add `--cafile=/etc/ssl/certs/iRedMail.crt` and use the
    host name of the certificate, INSTALLATION.md 2.6). `diag` warns while `sql_global_addressbooks` is still enabled
@@ -113,11 +113,11 @@ every role that can connect to the database, and the `dblink` connection let the
 query `vmail` with `vmail`'s rights, password hashes included. As `postgres`:
 
 ```sh
-runuser -u postgres -- psql -d roundcubemail -c "SELECT viewname, viewowner FROM pg_views WHERE viewname = 'global_addressbook';"
-runuser -u postgres -- psql -d roundcubemail -c "DROP VIEW IF EXISTS global_addressbook;"
+runuser --pty -u postgres -- psql -d roundcubemail -c "SELECT viewname, viewowner FROM pg_views WHERE viewname = 'global_addressbook';"
+runuser --pty -u postgres -- psql -d roundcubemail -c "DROP VIEW IF EXISTS global_addressbook;"
 # remove the extension unless something else in this database uses it (without CASCADE the
 # command refuses while other objects depend on it)
-runuser -u postgres -- psql -d roundcubemail -c "DROP EXTENSION IF EXISTS dblink;"
+runuser --pty -u postgres -- psql -d roundcubemail -c "DROP EXTENSION IF EXISTS dblink;"
 ```
 
 Then **treat the `vmail` password as disclosed and rotate it**:

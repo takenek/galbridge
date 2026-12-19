@@ -32,9 +32,12 @@
 #   job "phpstan" before any such edit. The scheduled run tests a new patch release of the core
 #   without any change here (while GitHub keeps the schedule enabled: docs/RELEASING.md step 3
 #   checks it). Later 1.7.x releases fix security problems of 1.7.0, not all with advisory
-#   entries: the pinned 1.7.0 core is the only runner-local audit exception
+#   entries: the pinned 1.7.0 core is the only runner-local exception of the resolved sets
 #   (policy.advisories.ignore with the constraint 1.7.0, written in the 1.7.0 legs only); an
-#   advisory against the newest core fails the run on purpose [checked]. The committed manifest
+#   advisory against the newest core fails the run on purpose [checked]. The last step of job
+#   "phpstan" audits the composer.lock of the newest Roundcube release tarball this version knows -
+#   the libraries administrators run - in an extracted copy, with that lock's known advisories
+#   ignored by ID there (never in the checkout) [checked]. The committed manifest
 #   ignores, by ID, exactly two advisories of masterminds/html5, a dependency of every 1.7 core
 #   (~2.9.0) that GAL Bridge does not use (SECURITY.md GB-32): root-only configuration, so
 #   Dependabot and every job resolve again, while any other advisory still blocks and fails. Job
@@ -89,11 +92,13 @@ on:
     tags: ['v*']
   pull_request:
     branches: [main]
-  # Recheck resolved dependencies and the newest Roundcube 1.7.x daily, even without source
-  # changes (05:23 UTC). GitHub disables a schedule after 60 days without repository activity:
+  # Recheck resolved dependencies, the libraries of the Roundcube release tarball and the newest
+  # Roundcube 1.7.x twice a day, even without source changes (05:23 and 17:23 UTC): GitHub starts a
+  # scheduled run up to many hours late and now and then not at all, so one slot a day can leave a
+  # day without a check. GitHub disables a schedule after 60 days without repository activity:
   # docs/RELEASING.md step 3 checks that it is still active.
   schedule:
-    - cron: '23 5 * * *'
+    - cron: '23 5,17 * * *'
   workflow_dispatch:
 
 permissions:
@@ -134,7 +139,7 @@ jobs:
       CORE: ${{ matrix.core }}
     services:
       mariadb:
-        image: mariadb:11.8@sha256:e1d5495f445654134f226f55a41ce0da227116f6f27f283101f405c794d841fc
+        image: mariadb:11.8@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
         env:
           MARIADB_ROOT_PASSWORD: ci-throwaway
         ports:
@@ -145,7 +150,7 @@ jobs:
           --health-timeout=5s
           --health-retries=30
       postgres:
-        image: postgres:17@sha256:87c8b42f423b45d5247e6aa8fdb2e7762fec164c68a50fe3eb07e7bfcaf4dbcf
+        image: postgres:17@sha256:aeac2e34763ea1a47606d94ebee87f87da534d7d0620b29590d63b1754877101
         env:
           POSTGRES_PASSWORD: ci-throwaway
         ports:
@@ -318,6 +323,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Past their upstream end of life (docs/INSTALLATION.md section 1): MariaDB 10.6 (community
+        # releases), MySQL 8.0, PostgreSQL 13 and 14 - compatibility legs for the platforms whose
+        # distributions still maintain them; their images get no new builds.
         include:
           - leg: mariadb-10.6-postgres-13
             flavour: mariadb
@@ -325,28 +333,28 @@ jobs:
             postgres: postgres:13@sha256:4689940c683801b4ab839ab3b0a0a3555a5fe425371422310944e89eca7d8068
           - leg: mariadb-10.11-postgres-14
             flavour: mariadb
-            server: mariadb:10.11@sha256:e5fe75b2b9de0eb9f6f9a4d9c97272fb3a7480e389ccd487a786bab2a12cc0d7
+            server: mariadb:10.11@sha256:c337adf7a93246ddfda55015e45c8c7a0c7cb04674e4fcde7f8c471dd4f1cf71
             postgres: postgres:14@sha256:c0e9c0e9bac7e4c1834b698217a03ee5c708de30d313c84a506972de0e24b059
           - leg: mariadb-11.4-postgres-15
             flavour: mariadb
-            server: mariadb:11.4@sha256:a8992b5e5404d11e03c54a31d0c1bdea3fd116d283aa6d1a627551f29045309b
-            postgres: postgres:15@sha256:91b9edc40277faf94bc1e3d7ae621b185fa70f3099b94309c4731a8296114870
+            server: mariadb:11.4@sha256:a106fece95d9c406df814614fb6c7922df0687a04b38810c794223e12758eca0
+            postgres: postgres:15@sha256:96ff9ba474742e23f4b77a12f53c346c2ccf63725b639f8d089ebea9a2cc8a8e
           - leg: mariadb-12.3-postgres-16
             flavour: mariadb
-            server: mariadb:12.3@sha256:4aaf88b3106382c8c18e49f0cec60267be618fc22f858c4503afb2a2555afed3
-            postgres: postgres:16@sha256:07abc3f43c9395b0bdbbab36bc25ddb0e8d83cd4fcafb5fb7d6abe14ff156dd8
+            server: mariadb:12.3@sha256:b34e1f2b9d369e43e98f3345357ad009bbbe05ccba97c83f1ee616b6f614d021
+            postgres: postgres:16@sha256:46c592b0bb6e4fe0b4278f2263ce1fe1e82354d143ffb55469e17a07a0fe0a2f
           - leg: mysql-8.0-postgres-18
             flavour: mysql
             server: mysql:8.0@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b
-            postgres: postgres:18@sha256:c699303802144847d238196173655dbbecf7a96aeca1565f2b02eb671a1f0b6b
+            postgres: postgres:18@sha256:d1c808ec33bc29f4c3cc461e6fb551b6c3573efa740e807b65834d349df1959d
           - leg: mysql-8.4-postgres-19
             flavour: mysql
-            server: mysql:8.4@sha256:8c233bad33d520a7aae1c1e619c3a9775f4a1ba2d463d692fada04ec7f40be00
-            postgres: postgres:19@sha256:aaa10f7ba7328b4a221a6c3184d83eef885bd16bf1f6de864757863156b0a4d1
+            server: mysql:8.4@sha256:2eefa37102820b382a2655dd5f0d3c237dc9e7101881cf8606f0552b134676ac
+            postgres: postgres:19@sha256:20b384dbfbfa8097f8714aac02995252948d22b8592121637f3dac525d031752
           - leg: mysql-9.7-postgres-17
             flavour: mysql
-            server: mysql:9.7@sha256:1f2ca53a9e94ff9f1f313099fa7dc7fb2f72e180ca5b2ef83574031e451bbbf1
-            postgres: postgres:17@sha256:87c8b42f423b45d5247e6aa8fdb2e7762fec164c68a50fe3eb07e7bfcaf4dbcf
+            server: mysql:9.7@sha256:2649e23cc0ddb47550b1d4159662390e43a2326a190ae40365479ef94bded9c0
+            postgres: postgres:17@sha256:aeac2e34763ea1a47606d94ebee87f87da534d7d0620b29590d63b1754877101
     env:
       FLAVOUR: ${{ matrix.flavour }}
       LEG: ${{ matrix.leg }}
@@ -530,6 +538,7 @@ jobs:
             exit 1
           }
 
+
       - name: Record the resolved dependency set
         run: |
           {
@@ -572,6 +581,27 @@ jobs:
 
       - name: PHPStan
         run: php -d memory_limit=2G vendor/bin/phpstan analyse --no-progress -c phpstan.neon.dist
+
+      # The libraries administrators run: the lock of the newest Roundcube release tarball this
+      # version knows (the one job "e2e" installs; same SHA-256), audited like the resolved sets.
+      # Its known advisories are ignored by ID, each with the place that tells administrators about
+      # it (SECURITY.md "Supported versions", docs/OPERATIONS.md 5); any other advisory - a new one
+      # against a library administrators run today - fails the run. Review the list with every new
+      # core (docs/RELEASING.md step 3). The last step of the job: a new upstream advisory fails it
+      # only after PHPStan has run and the lock of the job is kept.
+      - name: Audit the libraries of the Roundcube release tarball
+        env:
+          TARBALL_CORE: '1.7.7'
+          TARBALL_SHA256: cc9358a27cda7b3e62c4b6758897bc0f132fe58420d02b2e842be7e10a1dd3fb
+        run: |
+          d="$RUNNER_TEMP/roundcube-tarball"
+          mkdir -p "$d"
+          curl -sSfL -o "$d/roundcube.tar.gz" "https://github.com/roundcube/roundcubemail/releases/download/$TARBALL_CORE/roundcubemail-$TARBALL_CORE-complete.tar.gz"
+          echo "$TARBALL_SHA256  $d/roundcube.tar.gz" | sha256sum --check --strict -
+          tar -xzf "$d/roundcube.tar.gz" -C "$d" --strip-components=1 "roundcubemail-$TARBALL_CORE/composer.json" "roundcubemail-$TARBALL_CORE/composer.lock"
+          reason="shipped in the Roundcube $TARBALL_CORE release tarball; administrators are told in SECURITY.md (Supported versions) and docs/OPERATIONS.md 5"
+          composer config -d "$d" --json --merge policy.advisories.ignore-id "$(jq -n --arg r "$reason" '{"PKSA-cnsr-z4mf-dxg5": $r, "PKSA-hwqc-tm2g-7g35": $r, "PKSA-m2sm-vwsc-j9wy": $r, "PKSA-3vmw-783p-b41f": $r, "PKSA-qbjw-g7cw-56zd": $r, "PKSA-2bmm-q557-5vc9": $r, "PKSA-r8hh-2rbv-9n38": $r, "PKSA-m1cp-gj4q-vmzp": $r}')"
+          composer audit -d "$d" --locked --no-interaction --format=plain
 
   coding-style:
     name: PHP-CS-Fixer
@@ -739,7 +769,7 @@ jobs:
     # Debian 13: Dovecot 2.4 (tests/e2e/dovecot.sh), PHP 8.4, MariaDB, PostgreSQL 17 and Chromium
     # from the signed Debian archive. The image is pinned by digest (docs/RELEASING.md step 3).
     container:
-      image: debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+      image: debian:13-slim@sha256:353279db7fe205451ab3aaf24621c31ce51c344b72fc8a1e9e8003dc03833747
       # an init process as PID 1 reaps the daemons the job starts and stops (Dovecot's master is
       # left a zombie otherwise, and the checks below would count it as running)
       options: --init

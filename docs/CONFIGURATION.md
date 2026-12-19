@@ -379,7 +379,9 @@ form the database driver will receive it: a host or a unix socket (a DSN without
 the client library choose), a port of digits only, a database name, and only known parameters –
 PostgreSQL `sslmode`, `sslrootcert`, `sslcert`, `sslkey`, `sslcrl`, `application_name`, `timeout`;
 MariaDB/MySQL `ca`, `capath`, `cert`, `key`, `cipher`, `verify_server_cert`, `charset`, `timeout` –
-each once and well-formed. The target is written in exactly one of the forms `host`, `host:port`,
+each once and well-formed; `charset` only as `utf8mb4` (the default; `utf8` is accepted as
+well): in a multi-byte character set such as `gb18030`, `gbk`, `big5` or `sjis` the
+quoting of search words can be undone (for `gb18030` by mysqlnd, CVE-2026-151070). The target is written in exactly one of the forms `host`, `host:port`,
 `[IPv6]`, `[IPv6]:port` or `unix(/path/to/socket)` (PostgreSQL: the socket directory, optionally
 `unix(/var/run/postgresql:5433)` for another port), followed by `/database` – written as it is,
 without percent-encoding – and then `?parameters` (percent-encode a `+` in a value as `%2B`).

@@ -1,8 +1,11 @@
 version: 2
 updates:
   # Daily: a release of a development dependency or an action that fixes a problem is proposed the
-  # next day. Security advisories are checked by CI's daily "composer audit" (scheduled run), which
-  # also sees the dependencies of the Roundcube core that Dependabot's alerts do not.
+  # next day. Security advisories are checked by "composer audit" in CI's scheduled runs (twice a
+  # day, best effort): of every freshly resolved dependency set - the Roundcube core and its
+  # libraries included, which Dependabot's alerts do not see (no committed lock) - and of the lock
+  # of the Roundcube release tarball that administrators install. Many advisories of Composer
+  # packages reach Packagist, which composer audit reads, long before GitHub's advisory database.
   - package-ecosystem: "composer"
     directory: "/"
     schedule:

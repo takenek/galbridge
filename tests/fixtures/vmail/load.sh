@@ -5,7 +5,7 @@
 #
 #   load.sh mysql [db_name]      admin access: $MYSQL_ADMIN (default: "mariadb -u root")
 #   load.sh pgsql [db_name]      admin access: $PSQL_ADMIN  (default: "psql -U postgres -h 127.0.0.1";
-#                                local peer auth: PSQL_ADMIN="runuser -u postgres -- psql")
+#                                local peer auth: PSQL_ADMIN="runuser -u postgres -- setsid -w psql")
 #   load.sh drop mysql|pgsql [db_name]
 #                                removes what loading created: the database and the test role
 #                                (MariaDB/MySQL: its accounts 'localhost', '127.0.0.1' and '%')

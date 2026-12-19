@@ -5,7 +5,86 @@ semantic versioning.
 
 ## [Unreleased]
 
+A review of the dependencies, the platform and the changes since 1.0.3 – Dependabot had not been
+able to raise any of it – found two problems of the plugin, problems of the documented commands and
+of the Roundcube core's own libraries, and a CI that had been red since 2026-12-13. All of them are
+fixed or documented here; the plugin's behaviour changes only where a configuration or a terminal
+was unsafe.
+
+### Security
+- **`galbridge.sh` refuses a terminal that belongs to another account**, and every command of the
+  administrator documentation that runs as another account gets a terminal of its own or none.
+  Since 1.0.4 the documentation (and the tool's own refusal message as root) told administrators
+  without sudo to run `runuser -u www-data -- plugins/galbridge/bin/galbridge.sh diag` from a root
+  shell. Without `--pty`, `runuser` hands root's terminal to the `www-data` process: code that a
+  compromised web application gets into it (through a PHP file the web server user can write that
+  `diag` reads, or by ptrace) could take that terminal over, read what root types next and, where
+  the kernel still allows `TIOCSTI` (before Linux 6.2, or a later kernel built or set to keep it),
+  type commands into root's shell. Now: `runuser --pty -u www-data -- ...` everywhere (sudo only with
+  `use_pty`: the default from sudo 1.9.14, set in Debian's sudoers); the `psql` commands that read
+  the grant file or whose output is captured run as `runuser -u postgres -- setsid -w psql ...`
+  with every stream in a pipe of root (`2>&1 | cat`, or `2>&1` inside `$(...)` – a pseudo-terminal
+  would echo the file, which holds the role's password verifier); and `galbridge.sh`, run as any
+  user but root, stops before it loads anything when a terminal of another user is on one of its
+  standard streams, is its controlling terminal (also with every stream redirected) or is open on
+  another descriptor. That refusal is a guard against the mistake, not a protection: whoever ran
+  the old form on a server whose web server user may be compromised should end that root session
+  (docs/OPERATIONS.md 5).
+- **The MySQL DSN parameter `charset` accepts only `utf8mb4` and `utf8`.** Any alphanumeric value
+  was accepted. In a multi-byte character set whose second byte can be a backslash the client's
+  escaping can be undone: with `charset=gb18030` and a PHP without the fixes of 2026-12-17
+  (CVE-2026-151070 in `mysqlnd`; never fixed in PHP 8.1) every value `rcube_db` inlines through
+  `PDO::quote()` – the search words of the address book included – could end its literal. The
+  default (`utf8mb4`) was never affected; a refused value disables every book (`diag` FAIL).
+  (`utf8mb3` is refused as well: mysqlnd does not know that name, every connection would fail.)
+- **The DSN no longer goes onto a command line** in 2.3: the documented command put the role's
+  password into the arguments of `sed`, which every local account can read from
+  `/proc/<pid>/cmdline`. `sed` now reads the line from a file of root; the block changes nothing
+  unless the grant output holds exactly one DSN line and the configuration still has the empty one,
+  and shreds the files of root only once the line is in place.
+
+### Documentation
+- **Composer**: 2.11.4 or later from getcomposer.org, installed only when its SHA-256 matches (2.1; the
+  checklist of section 2 says the same) – never 2.11.3,
+  which breaks Roundcube's plugin installer (a `TypeError` in every later command); the packages of
+  Debian and Ubuntu are older and have Composer advisories open in their trackers. Composer resolves
+  for the PHP that runs it: use the web server's PHP version.
+- **The libraries of the Roundcube core** (docs/OPERATIONS.md 5, SECURITY.md "Supported versions"):
+  Roundcube 1.7.7 ships `masterminds/html5` 2.9.0, `guzzlehttp/guzzle` 7.17.0 and
+  `league/commonmark` 2.10.7 with advisories (denials of service by an e-mail sender: a crafted HTML
+  message on PHP 8.1 – 8.3, a crafted Markdown part on any PHP). Composer 2.9 and later refuse the
+  documented full `composer update --no-dev` after an `installto.sh` upgrade of a Composer
+  installation (`... not loaded, because they are affected by security advisories`), and the
+  tarball's `kolab/net_ldap3` cannot be updated in place without a terminal: section 5 has the
+  tested commands – `masterminds/html5` `^2.9` as on Roundcube's release branch, `kolab/net_ldap3`
+  installed afresh, then the update and `composer audit` – and three new rows in the
+  troubleshooting table; 2.1 explains the advisory summary Composer prints at the installation.
+  Never switch the advisory blocking off. `diag` names the core's HTML parser in an INFO line when it
+  is `masterminds/html5` 2.11.x or older on PHP before 8.4.
+- **PHP**: 8.4 or later recommended (from 8.4 Roundcube parses HTML e-mail with PHP's own parser),
+  the newest patch release in any case (the releases of 2026-12-17 fix `mysqlnd`); 8.1 and 8.2 only
+  while a distribution still fixes them (GB-01 now covers 8.2, whose upstream support ends on
+  2026-12-31); PHP 8.6 is not supported yet. **Database servers**: MariaDB 10.5 and 10.6, MySQL 8.0
+  and PostgreSQL 13 and 14 are past their upstream end of life – only with a distribution's
+  security updates.
+- **iRedMail nginx** (2.6): iRedMail fixed its `static.php` location after 1.8.11 (any file of the
+  Roundcube directory could be downloaded through it); the documentation names the change, and the
+  GAL Bridge rule stays the first match with it.
+- docs/RELEASING.md: a GitHub security advisory for every `### Security` entry (Packagist imports
+  it, so `composer audit` warns affected installations), the pins nothing updates refreshed monthly,
+  the advisories of the Roundcube release tarball reviewed with every new core.
+
 ### Continuous integration
+- The `composer.lock` of the Roundcube 1.7.7 release tarball – what administrators run – is audited
+  in the last step of job `phpstan`; its eight known advisories are ignored by ID in the extracted
+  copy, any other one fails the run.
+- The scheduled run starts twice a day (05:23 and 17:23 UTC): GitHub starts it many hours late, and
+  now and then not at all.
+- The image digests of the database servers and of `debian:13-slim` refreshed (12 of 16 had newer
+  builds, among them MariaDB 10.11.20, 11.4.14, 11.8.10 and 12.3.4); the legs of server releases
+  past their upstream end of life are marked as compatibility legs.
+- Security review sections of README and SECURITY.md, the threat model (GB-07, GB-30, GB-32) and
+  docs/TESTING.md updated; the developer commands use `setsid -w` for `psql` as well.
 - Every CI job and Dependabot's Composer updates had stopped resolving on 2026-12-13: Packagist
   published two advisories of `masterminds/html5` 2.11.0 and earlier (GHSA-pj59-fvjc-74pp,
   GHSA-6c7p-58mg-f5jv), and every Roundcube 1.7 release (1.7.0 – 1.7.7) requires `~2.9.0`, which

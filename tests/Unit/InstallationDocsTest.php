@@ -134,21 +134,44 @@ final class InstallationDocsTest extends TestCase
 
     /**
      * sudo is not part of iRedMail, curl only with its optional netdata; runuser (util-linux) always is.
+     * 1.0.9: always with --pty (a terminal of its own; the tool refuses root's), and the psql
+     * commands that read the grant file or whose output is captured with setsid -w (no terminal:
+     * a pseudo-terminal would echo the file and add carriage returns).
      */
     public function testEveryDiagCommandHasAFormWithoutSudo(): void
     {
         foreach (['README.md', 'docs/INSTALLATION.md'] as $file) {
             $intro = (string) preg_replace('/\s+/', ' ', self::section('## 2. Installation', $file));
-            self::assertStringContainsString('`runuser -u www-data -- plugins/galbridge/bin/galbridge.sh diag`', $intro, $file);
+            self::assertStringContainsString('`runuser --pty -u www-data -- plugins/galbridge/bin/galbridge.sh diag`', $intro, $file);
+            self::assertStringContainsString('runuser -u postgres -- setsid -w ', $intro, $file);
             self::assertStringContainsString('`apt install curl`', $intro, $file);
             self::assertStringContainsString('`apt install sudo`', $intro, $file);
             foreach (['### 2.7 ', '## 7. Troubleshooting'] as $heading) {
                 $file2 = $file === 'README.md' ? 'README.md' : null;
-                self::assertStringContainsString('runuser -u www-data -- plugins/galbridge/bin/galbridge.sh diag', (string) preg_replace('/\s+/', ' ', self::section($heading, $file2)), $heading);
+                self::assertStringContainsString('runuser --pty -u www-data -- plugins/galbridge/bin/galbridge.sh diag', (string) preg_replace('/\s+/', ' ', self::section($heading, $file2)), $heading);
             }
         }
         foreach (['config.inc.php.dist', 'docs/MIGRATION.md', 'SQL/grants.mysql.sql', 'SQL/grants.postgres.sql', 'bin/galbridge.sh', 'SECURITY.md'] as $file) {
-            self::assertStringContainsString('runuser -u www-data --', self::read($file), $file);
+            self::assertStringContainsString('runuser --pty -u www-data --', self::read($file), $file);
+        }
+        // no command of these documents hands a terminal of root to another account: www-data and
+        // postgres at a terminal get --pty; a psql that reads a file or whose output is captured
+        // runs under setsid -w with every stream in a pipe of root (a pseudo-terminal would echo
+        // the file and add carriage returns)
+        foreach (['README.md', 'docs/INSTALLATION.md', 'docs/OPERATIONS.md', 'docs/MIGRATION.md', 'SECURITY.md', 'config.inc.php.dist', 'SQL/grants.mysql.sql', 'SQL/grants.postgres.sql', 'bin/galbridge.sh', 'docs/TESTING.md', 'docs/RELEASING.md'] as $file) {
+            $raw = self::read($file);
+            $text = (string) preg_replace('/\s+/', ' ', $raw);
+            self::assertSame(0, preg_match('/runuser -u www-data/', $text), $file);
+            preg_match_all('/runuser -u postgres -- (?!setsid -w )\S+/', $text, $m);
+            self::assertSame([], $m[0], $file);
+            foreach (explode("\n", $raw) as $line) {
+                if (str_contains($line, 'runuser --pty -u postgres --')) {
+                    self::assertDoesNotMatchRegularExpression('/\$\(\s*runuser --pty|runuser --pty -u postgres -- psql[^`#]*<\s*[\/A-Z]/', $line, "{$file}: --pty with a file or a capture:\n{$line}");
+                }
+                if (preg_match('/runuser -u postgres -- setsid -w psql[^`#]*<\s*\S+/', $line) === 1 && !str_contains($line, 'PSQL_ADMIN')) {
+                    self::assertMatchesRegularExpression('/(<\s*\S+ 2>&1 \| cat|<\s*\/dev\/null 2>&1\))/', $line, "{$file}: psql's output stays on root's terminal:\n{$line}");
+                }
+            }
         }
     }
 
@@ -199,7 +222,7 @@ final class InstallationDocsTest extends TestCase
     {
         $s = (string) preg_replace('/\s+/', ' ', self::section('## 5. Upgrade'));
         self::assertStringNotContainsString('run `bin/galbridge.sh diag`', $s);
-        self::assertStringContainsString('`sudo -u www-data plugins/galbridge/bin/galbridge.sh diag` (without sudo: `runuser -u www-data -- plugins/galbridge/bin/galbridge.sh diag`) from the Roundcube directory', $s);
+        self::assertStringContainsString('`sudo -u www-data plugins/galbridge/bin/galbridge.sh diag` (without sudo: `runuser --pty -u www-data -- plugins/galbridge/bin/galbridge.sh diag`) from the Roundcube directory', $s);
         // 1.0.5: the release-archive upgrade checks for files of the old release; the 1.0.3 limit and the socket DSN
         self::assertStringContainsString('diff -r /root/galbridge-check/ plugins/galbridge/ && echo identical # "Only in plugins/galbridge/: X"', $s);
         self::assertStringContainsString('composer update --prefer-dist --ignore-platform-req=ext-ldap takenek/galbridge', $s);
@@ -245,7 +268,7 @@ final class InstallationDocsTest extends TestCase
                 foreach ($cd[1] as $dir) {
                     self::assertSame('/opt/www/roundcubemail', $dir, "a block of section 2 of {$file} changes into {$dir}:\n{$block}");
                 }
-                if (preg_match('/^ *(sudo -u www-data |runuser -u www-data -- )?plugins\/galbridge\/bin\/galbridge\.sh /m', $block) === 1) {
+                if (preg_match('/^ *(sudo -u www-data |runuser --pty -u www-data -- )?plugins\/galbridge\/bin\/galbridge\.sh /m', $block) === 1) {
                     $withTool++;
                     self::assertSame(1, preg_match('/\A *cd \/opt\/www\/roundcubemail\n/', $block), "a block of {$file} that runs the tool starts in the Roundcube directory:\n{$block}");
                 }

@@ -89,7 +89,7 @@ registered on Packagist right after the repository becomes public.
      as root):
 
      ```sh
-     cd tests/fixtures/vmail && ./load.sh mysql && PSQL_ADMIN="runuser -u postgres -- psql" ./load.sh pgsql && cd -
+     cd tests/fixtures/vmail && ./load.sh mysql && PSQL_ADMIN="runuser -u postgres -- setsid -w psql" ./load.sh pgsql && cd -
      GALBRIDGE_RC=/opt/rcrun/1.7.7 \
      GALBRIDGE_TEST_MYSQL_DSN=mysql://galbridge_ro:testonly-ro@127.0.0.1/galbridge_vmail_test \
      GALBRIDGE_TEST_PGSQL_DSN=pgsql://galbridge_ro:testonly-ro@127.0.0.1/galbridge_vmail_test \
@@ -175,7 +175,21 @@ registered on Packagist right after the repository becomes public.
      the same as the digest of `composer.phar` of the GitHub release; take a release that is at
      least 14 days old – unless the pinned version has a security advisory: then the newest patch
      release that fixes it, as for 2.11.4 on 2026-12-19) and the SHA-256 of each Roundcube tarball
-     of the job `e2e`. Refresh them at least with every release.
+     of the job `e2e` (and of the tarball whose lock the job `phpstan` audits). Refresh them with
+     every release and once a month, together with the check of the schedule above: nothing
+     updates them automatically, and the image digests of a maintained server release change with
+     its patch releases.
+   * **The advisories of the Roundcube release tarball.** The job `phpstan` audits the
+     `composer.lock` of the newest tarball this version knows and ignores its known advisories by
+     ID. With every new core (`Tool::LATEST_KNOWN_ROUNDCUBE`) set `TARBALL_CORE` and
+     `TARBALL_SHA256` of that step to the new release, run its audit and keep only the IDs that
+     still apply; a new advisory that fails the step is told to administrators (SECURITY.md
+     "Supported versions", docs/OPERATIONS.md 5 "The libraries of the Roundcube core") before its
+     ID is added.
+   * **A new iRedMail release** (1.8.12 brings the fix of its nginx `static.php` location,
+     INSTALLATION.md 2.6): check the commands of 2.6 against its templates – the deny rule must stay
+     the first match, `diag --url` and the `curl` checks must report it – and update 2.6 and the
+     template fixtures of `InstallationDocsTest` before the next GAL Bridge release.
    * Review the entries of the register in SECURITY.md whose review date has passed, and the
      advisories of the development dependencies (`composer audit` in CI; raise the lower bounds in
      `composer.json` when a release with an advisory is still allowed). An advisory of a package
@@ -258,6 +272,12 @@ registered on Packagist right after the repository becomes public.
     `packagist.org/packages/takenek/galbridge` and resolves to the exact tag commit. Stable versions
     are immutable on Packagist, so never move or recreate a published release tag. (The first
     submission is section 0.)
+11. **Security advisory** for every entry of the `### Security` section of the release: a GitHub
+    repository advisory of `takenek/galbridge` (Security → Advisories → New draft) with the affected
+    versions (`< X.Y.Z`), the patched version `X.Y.Z`, the severity and the upgrade steps
+    (README 5). Packagist imports published repository advisories, so `composer audit` – and
+    Composer's blocking of releases with advisories – warns every installation of an affected
+    release; without one, an administrator who does not read the CHANGELOG is never told.
 
 ## 2. Installation by version
 

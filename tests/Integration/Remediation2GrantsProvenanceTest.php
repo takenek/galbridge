@@ -213,7 +213,7 @@ final class Remediation2GrantsProvenanceTest extends TestCase
         if (!CliRun::isRoot()) {
             return $this->base = CliRun::tempBase('galbridge-r2prov');
         }
-        if (!is_executable(self::SETPRIV)) {
+        if (!is_executable(self::SETPRIV) || !is_executable('/usr/bin/setsid')) {
             self::markTestSkipped('needs setpriv to run the unprivileged cases as root');
         }
         $parent = sys_get_temp_dir();
@@ -253,7 +253,9 @@ final class Remediation2GrantsProvenanceTest extends TestCase
         }
         $cmd = [PHP_BINARY, ...$phpArgs, $plugin . '/bin/galbridge.sh', ...$args];
         if (CliRun::isRoot()) {
-            $cmd = [self::SETPRIV, '--reuid=' . self::NOBODY, '--regid=' . self::NOBODY, '--clear-groups', '--', ...$cmd];
+            // setsid -w: a suite started as root from a terminal would hand that terminal to the
+            // process of nobody as its controlling terminal, which the tool refuses (1.0.9)
+            $cmd = ['/usr/bin/setsid', '-w', self::SETPRIV, '--reuid=' . self::NOBODY, '--regid=' . self::NOBODY, '--clear-groups', '--', ...$cmd];
         }
         return CliRun::exec($cmd, null, $vars, dirname($plugin));
     }

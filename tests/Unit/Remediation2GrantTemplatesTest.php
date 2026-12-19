@@ -60,8 +60,9 @@ final class Remediation2GrantTemplatesTest extends TestCase
             self::assertStringContainsString('mysql --binary-mode < /root/galbridge-grants.sql', $header);
             self::assertStringNotContainsString('mysql < ', $header);
         } else {
-            // root's shell reads the file: the postgres account needs no access to it
-            self::assertStringContainsString('runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d vmail < /root/galbridge-grants.sql', $header);
+            // root's shell reads the file: the postgres account needs no access to it; setsid -w:
+            // psql holds no controlling terminal of root (1.0.9; --pty would echo the file)
+            self::assertStringContainsString('runuser -u postgres -- setsid -w psql -X -v ON_ERROR_STOP=1 -d vmail < /root/galbridge-grants.sql', $header);
             self::assertStringContainsString('install -m 0600 grants.postgres.sql /root/galbridge-grants.sql', $header);
             self::assertDoesNotMatchRegularExpression('/psql[^\n]* -f /', $header);
             self::assertStringContainsString('pg_stat_statements', $header);

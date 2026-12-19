@@ -240,7 +240,12 @@ such department keys out of the groups and out of decoded group IDs (`group_key_
 `Connection::select()` refuses any value with a NUL byte or a backslash before it sends the
 statement (`unsafe_parameter`, the backstop of the rule every producer follows; addresses, domains
 and local parts are validated without them). A required birthday is compared as a date
-(`>= '0002-01-01'`, year 0001 meaning "none"), never with text.
+(`>= '0002-01-01'`, year 0001 meaning "none"), never with text. `PDO::quote()` escapes for the
+character set of the connection: in a multi-byte set whose second byte can be a backslash (`gb18030`,
+`gbk`, `big5`, `sjis`, `cp932`) the server can read an escaped quote as the end of the literal, which
+mysqlnd did for `gb18030` until the PHP releases of 2026-12-17 (CVE-2026-151070; never fixed in PHP
+8.1). The DSN parameter `charset` therefore takes only `utf8mb4` or `utf8` (`Dsn`, since 1.0.9;
+any other value refuses the DSN).
 
 *Tests.* `SqlTest` (`testCompositionCannotChangePrecedence`, `testValuesAreAlwaysBoundNeverInlined`,
 `testEscapedLikePatternMatchesOnlyTheLiteral`, the unsafe-expression cases),
@@ -248,7 +253,8 @@ and local parts are validated without them). A required birthday is compared as 
 `Remediation2DbLayerTest` (unit: `testGroupKeysWithControlCharactersOrABackslashAreRefused`;
 integration: `testSearchWordsWithControlCharactersOrABackslashMatchNothing`,
 `testABoundValueWithANulByteOrABackslashIsNeverSent`, `testDepartmentGroupsWithUnusableKeysAreNotOffered`,
-`testARequiredBirthdayMeansARealDate`), all integration tests on the tested MariaDB, MySQL and
+`testARequiredBirthdayMeansARealDate`), `DsnPolicyTest` (the `charset` cases: `gb18030`, `gbk`, `big5`,
+`sjis`, `cp932`, `latin1`, `utf8mb3` refused; `utf8mb4`, `UTF8MB4`, `utf8` accepted), all integration tests on the tested MariaDB, MySQL and
 PostgreSQL versions (INSTALLATION.md section 1) and SQLite.
 
 ### GB-08 SQL injection through search state replayed from the session
@@ -1233,9 +1239,19 @@ Roundcube's `users` table, the text of an exception or of a driver message, a fi
 terminal executes control sequences: hidden FAIL lines or forged OK lines would mislead the
 administrator. And a `diag` that claims more than it checked – an `OK` over a check that could not
 run, the environment of the shell presented as the web server's, an exit code 0 after a crash – is
-a false assurance.
+a false assurance. A process of another account that holds root's terminal – started with
+`runuser` or `su` without a pseudo-terminal of its own, or `sudo` without `use_pty` – and code a
+compromised web application gets into it can take that terminal over, read what root types next
+and, where the kernel still allows `TIOCSTI`, type commands into root's shell (1.0.4 – 1.0.8
+documented `runuser -u www-data -- ... diag` without `--pty`).
 
-*Controls.* The script refuses to run as root; with `--allow-root` it still refuses unless
+*Controls.* Every command of the documentation that runs as another account gets a terminal of its
+own (`runuser --pty`; sudo's `use_pty`), or none: a `psql` that reads a file or whose output is
+captured runs under `setsid -w` with every stream in a pipe of root. As any user but root the script
+refuses, before it loads anything, a terminal that belongs to another account – on a standard
+stream, as its controlling terminal (`/proc/self/stat`, also with every stream redirected) or on any
+other descriptor; that is a guard against the mistake, not a protection (the terminal is handed over
+when the process starts). The script refuses to run as root; with `--allow-root` it still refuses unless
 everything it then loads belongs to root and is not writable by group or others – the plugin and,
 below the Roundcube directory, every directory and PHP file of `program/`, `plugins/` (Roundcube's
 start loads every enabled plugin; the tool reads the configuration of the password plugin),
@@ -1323,6 +1339,10 @@ account; root keeps checking; `diag` names every changeable file), `Remediation2
 option and `--account-host` for PostgreSQL refused, no client command in any output or template,
 the clear-text form stops on MariaDB also without comments, `pg_stat_statements`),
 `Remediation2GrantTemplatesTest` (template headers, client commands, `requiresTls()`);
+`CliToolTest::testTheScriptRefusesATerminalOfAnotherAccount` (a terminal of root on the streams, as
+the controlling terminal with redirected streams, and the accepted forms: a terminal of its own,
+`setsid -w`, pipes – root only), `InstallationDocsTest::testEveryDiagCommandHasAFormWithoutSudo`
+(no documented command hands root's terminal to another account);
 `Remediation2AllowRootTest` (log_dir, SQLite database, working directory, canonical paths,
 include_path, per-host files outside the configuration directories or not root's alone never run –
 root only), `Remediation2DiagOutputTest` and `Remediation2TerminalTest` (terminal
@@ -1414,10 +1434,16 @@ commit SHAs, every job on the pinned runner image `ubuntu-24.04`, service and co
 pinned by digest, Composer downloaded in a pinned version and checked against its SHA-256, the
 Roundcube tarballs of the job `e2e` checked against their SHA-256, a read-only token and no secrets.
 Every job that resolves dependencies audits them with Composer's defaults (advisories, malware lists,
-abandoned packages, unreachable advisory sources fail it; the pinned 1.7.0 core of the compatibility
-legs is the only exception), records the resolved set with source commits and keeps its
+abandoned packages, unreachable advisory sources fail it; exceptions: the pinned 1.7.0 core of the
+compatibility legs, and two advisories of `masterminds/html5`, a dependency of every 1.7 core, by ID
+in the development manifest until a core allows a fixed release – a step fails then), records the
+resolved set with source commits and keeps its
 `composer.lock` as an artifact; only the blocking of releases with advisories is switched off, only
-for `composer install` in the PHPUnit job. Lower bounds of PHPUnit exclude the releases with known
+for `composer install` in the PHPUnit job. The `composer.lock` of the newest Roundcube release
+tarball this version knows – the libraries administrators run – is audited as well, its known
+advisories ignored by ID in an extracted copy (each told to administrators in SECURITY.md and
+docs/OPERATIONS.md 5), so a new one fails the run (`Remediation2CiTest::testTheLockOfTheRoundcubeReleaseTarballIsAudited`).
+Lower bounds of PHPUnit exclude the releases with known
 advisories. The release verification runs in a disposable container from the CI lock of the release
 commit, as an unprivileged user; signing, `verify-tag` and the push happen in a clean clone where
 Composer and PHPUnit never run. A secret scan of the history and the tree (gitleaks, verified by its

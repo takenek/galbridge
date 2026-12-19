@@ -75,7 +75,7 @@
  *   sudo -u www-data plugins/galbridge/bin/galbridge.sh diag --user=jan.kowalski@example.com
  *   sudo -u www-data plugins/galbridge/bin/galbridge.sh diag --url=https://mail.example.com/mail/
  *   sudo -u www-data plugins/galbridge/bin/galbridge.sh diag --strict
- * Without sudo (iRedMail does not install it), as root: runuser -u www-data -- plugins/galbridge/bin/galbridge.sh diag ...
+ * Without sudo (iRedMail does not install it), as root: runuser --pty -u www-data -- plugins/galbridge/bin/galbridge.sh diag ...
  * With iRedMail's self-signed certificate: add --cafile=/etc/ssl/certs/iRedMail.crt to --url, and
  * use the host name of the certificate in the URL (not 127.0.0.1 or localhost).
  */
@@ -112,7 +112,7 @@
 // come from code or a process of the web server user: --allow-root refuses code that root does not
 // own alone, and grants refuses to run as a user that can read this file (the web server user) -
 // check the plugin files with find / namei first, review the output and apply it with
-// "mysql --binary-mode <" or "runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d vmail <"
+// "mysql --binary-mode <" or "runuser -u postgres -- setsid -w psql -X -v ON_ERROR_STOP=1 -d vmail < FILE 2>&1 | cat"
 // (README 2.2). Or take SQL/grants.mysql.sql / SQL/grants.postgres.sql from the verified release
 // archive, copy it where only root can read it, edit the copy and run it the same way. The output
 // has three forms:
@@ -140,11 +140,11 @@
 // Checked before anything connects (a violation disables every book; diag and the log say why):
 //  - driver mysql (iRedMail writes "mysqli", accepted as well) or pgsql;
 //  - the DSN names its target itself: a host or a unix socket, a port of digits only, a database
-//    name, and only the parameters shown in the examples below (plus charset and cipher for
-//    MariaDB/MySQL); a parameter that is unknown, repeated or malformed is refused, and so is the
-//    PostgreSQL 'service' parameter. Environment variables of the PostgreSQL client library that
-//    would move the connection elsewhere (PGHOSTADDR, PGSERVICE, PGSERVICEFILE, or PGPORT for a DSN
-//    without a port) are refused as well;
+//    name, and only the parameters shown in the examples below (plus cipher, and charset with the
+//    value utf8mb4 or utf8, for MariaDB/MySQL); a parameter that is unknown, repeated or malformed is
+//    refused, and so is the PostgreSQL 'service' parameter. Environment variables of the
+//    PostgreSQL client library that would move the connection elsewhere (PGHOSTADDR, PGSERVICE,
+//    PGSERVICEFILE, or PGPORT for a DSN without a port) are refused as well;
 //  - the DSN is written in the form of the examples: scheme://user:password@TARGET/database?params
 //    with TARGET one of host, host:port, [IPv6], [IPv6]:port or unix(/path/to/socket) (PostgreSQL:
 //    the socket directory, unix(/var/run/postgresql:5433) for another port), the database name as

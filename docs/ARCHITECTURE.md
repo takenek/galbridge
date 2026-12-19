@@ -1199,7 +1199,8 @@ No actions, templates or JavaScript. CLI (`Cli/Tool.php`):
 * Upgrade of Roundcube: iRedMail updates its versioned tree in place with `bin/installto.sh`
   (`plugins/galbridge` and its configuration stay; the copied files keep the owner uid 1000 of the
   release tarball unless it is unpacked with `tar --no-same-owner` – give them back to root; with a
-  Composer installation run `composer update --no-dev --ignore-platform-req=ext-ldap` yourself);
+  Composer installation update the core's libraries yourself, as docs/OPERATIONS.md section 5,
+  "The libraries of the Roundcube core", shows);
   a new tree instead needs `plugins/galbridge` and its configuration copied – a Composer
   installation then upgrades by release archive, or runs `composer require` in the new tree
   (OPERATIONS.md 5); run diag.

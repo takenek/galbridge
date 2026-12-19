@@ -8,7 +8,7 @@ runs such statements as the administrator of the throw-away fixture database - t
 tests/fixtures/vmail/load.sh uses:
 
     MYSQL_ADMIN   default "mariadb -u root", then "mysql -u root"
-    PSQL_ADMIN    default "psql -U postgres -h 127.0.0.1 -w", then "runuser -u postgres -- psql"
+    PSQL_ADMIN    default "psql -U postgres -h 127.0.0.1 -w", then "runuser -u postgres -- setsid -w psql"
 
 or the least-privilege access of an unprivileged user (docs/TESTING.md section 2): the rows of the
 test database only - MariaDB/MySQL a grant ON <db>.*, PostgreSQL the grants that load.sh makes for
@@ -61,7 +61,7 @@ def _admin(engine, database):
     if configured:
         candidates = [shlex.split(configured)]
     elif engine == 'pgsql':
-        candidates = [['psql', '-U', 'postgres', '-h', '127.0.0.1', '-w'], ['runuser', '-u', 'postgres', '--', 'psql']]
+        candidates = [['psql', '-U', 'postgres', '-h', '127.0.0.1', '-w'], ['runuser', '-u', 'postgres', '--', 'setsid', '-w', 'psql']]
     else:
         candidates = [['mariadb', '-u', 'root'], ['mysql', '-u', 'root']]
     _WORKING[engine] = None

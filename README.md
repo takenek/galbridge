@@ -55,10 +55,10 @@ section 3.9 of docs/CONFIGURATION.md.
 | Component | Requirement |
 |---|---|
 | Roundcube | **1.7.x** – the whole 1.7 branch (tested: 1.7.0 and 1.7.7, the release iRedMail 1.8.11 installs). Run the newest 1.7.x: its patch releases fix security problems of Roundcube itself and need no new GAL Bridge release. Roundcube 1.6 and older are not supported |
-| PHP | 8.1 – 8.5, the versions Roundcube 1.7 itself runs on; 8.3 or later recommended |
+| PHP | 8.1 – 8.5; **8.4 or later recommended** – on older PHP Roundcube parses HTML e-mail with a library that has open advisories ([SECURITY.md](SECURITY.md#supported-versions)). 8.1 is past its upstream security support, 8.2 from 2027-01-01: use them only while your distribution still fixes them. In any case the newest patch release – the PHP releases of 2026-12-17 (8.2.37, 8.3.38, 8.4.29, 8.5.14) fix the `mysqlnd` client the plugin connects with (CVE-2026-151070, CVE-2026-151083), or your distribution's update (Debian 13: DSA-6720-1, Debian 12: DLA-4993-1). PHP 8.6 (released 2026-11-19; Roundcube 1.7.6 and later run on it) is not supported yet: GAL Bridge has not been tested with it, and Composer refuses the installation – a later release adds it once the test suites pass on it |
 | PHP extensions | `pdo`, `mbstring`, and `pdo_mysql` (MariaDB/MySQL edition) or `pdo_pgsql` (PostgreSQL edition); recommended: `intl` (IDN domains, Unicode normalisation) |
 | iRedMail | **1.8.x, MariaDB/MySQL or PostgreSQL edition**. The OpenLDAP edition is out of scope: there iRedMail configures Roundcube's native LDAP address book |
-| Database server | MariaDB 10.2 or later, MySQL 8.0 or later, or PostgreSQL – every platform of iRedMail 1.8 qualifies. **MySQL 8.4 and later**: create the role with `grants --clear-text-password` (2.2) |
+| Database server | MariaDB 10.2 or later, MySQL 8.0 or later, or PostgreSQL – every platform of iRedMail 1.8 qualifies. Use a release that still receives security fixes, upstream or from your distribution (MariaDB 10.5 and 10.6, MySQL 8.0 and PostgreSQL 13 and 14 are past their upstream end of life). **MySQL 8.4 and later**: create the role with `grants --clear-text-password` (2.2) |
 | Database account | a dedicated read-only role on the `vmail` database (2.2) |
 | Web server | must not serve `plugins/galbridge/` (2.6); per-client request limits when the webmail is reachable from the Internet (2.6) |
 
@@ -82,8 +82,12 @@ and web servers, a remote database) and every case that is not the standard one.
 `curl`, needed for the check of 2.6, comes with iRedMail only together with its optional netdata
 component (on Debian 13 selected by default in the installer); on a server without it:
 `apt install curl`. For `sudo` either `apt install sudo`, or write each `sudo -u www-data ...`
-command as `runuser -u www-data -- ...` (util-linux, always installed), run as root from the same
-directory – e.g. `runuser -u www-data -- plugins/galbridge/bin/galbridge.sh diag`.
+command as `runuser --pty -u www-data -- ...` (util-linux, always installed), run as root from the
+same directory – e.g. `runuser --pty -u www-data -- plugins/galbridge/bin/galbridge.sh diag`.
+`--pty` gives the command a terminal of its own: without it a process of `www-data` holds root's
+terminal (the tool then refuses to run, but the terminal was handed over). The `psql` commands that
+read a file or whose output is captured run as `runuser -u postgres -- setsid -w ...` with
+`2>&1 | cat` or inside `$(...)` – no terminal of root on any of their descriptors.
 
 ### 2.1 Install the plugin files
 
@@ -121,7 +125,9 @@ The directory must be named `plugins/galbridge`. Never put a git clone into `plu
 `tests/`, scripts that drop databases. GitHub's "Source code" downloads of a release page carry no
 signature: they are no installation method.
 
-**With Composer** instead: on iRedMail give `config/config.inc.php` to root and create an empty
+**With Composer** instead (Composer 2.11.4 or later from getcomposer.org, never 2.11.3 – the
+distributions' packages are older and have open advisories): on iRedMail give
+`config/config.inc.php` to root and create an empty
 `config/galbridge.inc.php` first, run `composer require` as root in an interactive shell with
 `--ignore-platform-req=ext-ldap`, answer `n` when it asks whether to activate the plugin, and then
 compare the installed files with the verified tag – Composer does not verify tag signatures. The
@@ -177,7 +183,7 @@ Apply it as the database administrator, with the line of your edition:
 
 ```sh
 mysql --binary-mode < /root/galbridge-grants.sql                                          # MariaDB / MySQL, as root (never with --force)
-runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d vmail < /root/galbridge-grants.sql   # PostgreSQL
+runuser -u postgres -- setsid -w psql -X -v ON_ERROR_STOP=1 -d vmail < /root/galbridge-grants.sql 2>&1 | cat   # PostgreSQL
 ```
 
 It must end without an error. `ERROR 1396` (MariaDB/MySQL) or `role "galbridge" already exists`
@@ -200,7 +206,7 @@ This finds the file and inserts them there (once; a file that already has a `loc
 line is left alone):
 
 ```sh
-f=$(runuser -u postgres -- psql -XAtc 'SHOW hba_file')   # Debian 13 (iRedMail 1.8.11): /etc/postgresql/17/main/pg_hba.conf
+f=$(runuser -u postgres -- setsid -w psql -XAtc 'SHOW hba_file' < /dev/null 2>&1)   # Debian 13 (iRedMail 1.8.11): /etc/postgresql/17/main/pg_hba.conf
 grep -qE '^local[[:space:]]+all[[:space:]]+galbridge[[:space:]]' "$f" || sed -i -E '0,/^local[[:space:]]+all[[:space:]]+all[[:space:]]/s//local      all    galbridge                                       reject          # no login over the unix socket\
 host       vmail  galbridge  127.0.0.1\/32                         scram-sha-256   # Roundcube on this host\
 host       all    galbridge  0.0.0.0\/0                            reject          # no other database, no other address\
@@ -213,7 +219,7 @@ A file with an error is not loaded – PostgreSQL keeps the old rules and only w
 check it, then reload and test as root:
 
 ```sh
-runuser -u postgres -- psql -X -c "SELECT line_number, type, database, user_name, address, auth_method, error FROM pg_hba_file_rules WHERE error IS NOT NULL OR 'galbridge' = ANY(user_name)"   # your four lines, no error
+runuser --pty -u postgres -- psql -X -c "SELECT line_number, type, database, user_name, address, auth_method, error FROM pg_hba_file_rules WHERE error IS NOT NULL OR 'galbridge' = ANY(user_name)"   # your four lines, no error
 systemctl reload postgresql
 psql -X -w -h 127.0.0.1 -U galbridge -d roundcubemail -c ''   # must fail: pg_hba.conf rejects connection for host "127.0.0.1", user "galbridge" ...
 psql -X -w -U galbridge -d roundcubemail -c ''                 # must fail: pg_hba.conf rejects connection for host "[local]", user "galbridge" ...
@@ -236,13 +242,17 @@ install -o root -g www-data -m 0640 plugins/galbridge/config.inc.php.dist config
 In the copied file the line `$config['galbridge_db_dsn'] = '';` is replaced by the DSN line of
 `/root/galbridge-dsn.txt` – **without the leading `-- `**: with it the file does not parse, and once
 the plugin is enabled every webmail page of a logged-in user stops with a parse error. These commands
-do it without showing the password:
+do it without showing the password, and without putting it on a command line (any local account can
+read the command lines of root's processes); they change nothing unless the file holds exactly one
+DSN line and the configuration still has the empty line, and shred the files of root only once the
+line is in place:
 
 ```sh
-grep -q "^-- \$config\['galbridge_db_dsn'\] = '" /root/galbridge-dsn.txt && sed -i "s|^\$config\['galbridge_db_dsn'\] = '';\$|$(grep -o "\$config\['galbridge_db_dsn'\] = '[^']*';" /root/galbridge-dsn.txt)|" config/galbridge.inc.php
-grep -c "^\$config\['galbridge_db_dsn'\] = '[a-z]*://" config/galbridge.inc.php   # must print 1 (0: no DSN line in the file - paste it by hand)
-php -l config/galbridge.inc.php                                                  # must print "No syntax errors detected ..."
-shred -u /root/galbridge-dsn.txt
+(umask 077 && grep -o "^-- \$config\['galbridge_db_dsn'\] = '[^']*';" /root/galbridge-dsn.txt | cut -c4- > /root/galbridge-dsn.line)
+[ "$(grep -c . /root/galbridge-dsn.line)" = 1 ] && grep -q "^\$config\['galbridge_db_dsn'\] = '';\$" config/galbridge.inc.php && sed -i -e "/^\$config\['galbridge_db_dsn'\] = '';\$/{" -e 'r /root/galbridge-dsn.line' -e 'd' -e '}' config/galbridge.inc.php
+grep -qxFf /root/galbridge-dsn.line config/galbridge.inc.php && echo "DSN in place"   # must print "DSN in place"
+php -l config/galbridge.inc.php                                                       # must print "No syntax errors detected ..."
+grep -qxFf /root/galbridge-dsn.line config/galbridge.inc.php && shred -u /root/galbridge-dsn.txt /root/galbridge-dsn.line
 ```
 
 Leave everything else at its default: with iRedMail's defaults every user gets the domain directory
@@ -366,7 +376,7 @@ sudo -u www-data plugins/galbridge/bin/galbridge.sh diag --url=https://mail.exam
 sudo -u www-data plugins/galbridge/bin/galbridge.sh diag --strict --url=https://mail.example.com/mail/   # automated checks: WARN = exit code 2 (same --cafile= as above)
 ```
 
-Without `sudo`: `runuser -u www-data -- plugins/galbridge/bin/galbridge.sh diag ...`, the same
+Without `sudo`: `runuser --pty -u www-data -- plugins/galbridge/bin/galbridge.sh diag ...`, the same
 options.
 
 On a standard iRedMail server set up like this, the first two end with
@@ -462,7 +472,7 @@ diff -r /root/galbridge-check/ plugins/galbridge/ && echo identical   # "Only in
 rm -rf /root/galbridge-check /root/galbridge-src
 ```
 
-*Composer* – in an interactive root shell (answer `yes` to the root question), **never** from cron
+*Composer* – 2.11.4 or later, in an interactive root shell (answer `yes` to the root question), **never** from cron
 or a script without a terminal: Composer then skips Roundcube's plugin installer, puts the new
 release into `vendor/takenek/galbridge` and leaves `plugins/galbridge` as it was:
 
@@ -475,7 +485,7 @@ commands of [docs/INSTALLATION.md, 2.1](docs/INSTALLATION.md#21-install-the-plug
 does not check signatures).
 
 Either way, then run `sudo -u www-data plugins/galbridge/bin/galbridge.sh diag` (without sudo:
-`runuser -u www-data -- plugins/galbridge/bin/galbridge.sh diag`) from the Roundcube directory
+`runuser --pty -u www-data -- plugins/galbridge/bin/galbridge.sh diag`) from the Roundcube directory
 (2.7; as root it is refused); its first line names the release that runs (`[ OK ] GAL Bridge X.Y.Z`).
 There are no plugin tables, so there is no schema update; options added by a new release have
 built-in defaults.
@@ -492,7 +502,7 @@ umask 077
 plugins/galbridge/bin/galbridge.sh grants --allow-root --driver=mysql --grants-only > /root/galbridge-grants.sql   # PostgreSQL: --driver=pgsql
 # review it as in 2.2, then apply it as the database administrator:
 mysql --binary-mode < /root/galbridge-grants.sql                                          # MariaDB / MySQL
-runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d vmail < /root/galbridge-grants.sql   # PostgreSQL
+runuser -u postgres -- setsid -w psql -X -v ON_ERROR_STOP=1 -d vmail < /root/galbridge-grants.sql 2>&1 | cat   # PostgreSQL
 shred -u /root/galbridge-grants.sql
 ```
 
@@ -501,11 +511,10 @@ once: the output names it as a comment at its end ([docs/OPERATIONS.md, section 
 What the review `diff` of 2.2 shows for this form:
 [docs/INSTALLATION.md, 2.2](docs/INSTALLATION.md#22-create-the-dedicated-read-only-database-role).
 
-**From 1.0.7 to 1.0.8** – no plugin, configuration or database step: the README is now the short
-form, and its full text is in docs/INSTALLATION.md, docs/CONFIGURATION.md and docs/OPERATIONS.md
-under the same section numbers (CHANGELOG); two WARN lines of `diag` (`debug`, `entries not offered`) name
-docs/CONFIGURATION.md instead of README 3.x. After a release-archive upgrade, the `diff` of this section lists no file of
-1.0.7 that 1.0.8 no longer has. The notes of earlier releases:
+**From 1.0.8 to 1.0.9** – no database step. A DSN parameter `charset` other than `utf8mb4` or
+`utf8` is now refused (`diag` FAIL): remove it or write `charset=utf8mb4`. Without sudo
+run the tool as `runuser --pty -u www-data -- ...` – it refuses a terminal of another account (a sudo
+before 1.9.14 needs `Defaults use_pty`). With Composer use 2.11.4 or later. The notes of earlier releases:
 [docs/OPERATIONS.md, section 5](docs/OPERATIONS.md#5-upgrade).
 
 **iRedMail upgrades** can replace `/etc/nginx/templates/roundcube.tmpl` and
@@ -546,7 +555,7 @@ cd /opt/www/roundcubemail
 sudo -u www-data plugins/galbridge/bin/galbridge.sh diag --user=jan.kowalski@example.com
 ```
 
-Without sudo: `runuser -u www-data -- plugins/galbridge/bin/galbridge.sh diag --user=<login>`. On
+Without sudo: `runuser --pty -u www-data -- plugins/galbridge/bin/galbridge.sh diag --user=<login>`. On
 iRedMail the log lines of GAL Bridge go to syslog under Roundcube's name – `journalctl -t roundcube`,
 or `grep -E 'roundcube: (<[^>]+> )?(ERROR|WARN|INFO) ' /var/log/mail.log` – and PHP's own messages
 (such as a parse error of `config/galbridge.inc.php`) to nginx: `grep 'PHP message' /var/log/nginx/error.log`.
@@ -566,7 +575,7 @@ A compromised web server, Roundcube installation or administrator is out of scop
 
 ## 9. Compatibility
 
-Supported: Roundcube 1.7.x, PHP 8.1–8.5, iRedMail 1.8.x MariaDB/MySQL and PostgreSQL editions. The
+Supported: Roundcube 1.7.x, PHP 8.1–8.5 (8.1 and 8.2 only with a distribution that still fixes them; 8.4 or later recommended, section 1), iRedMail 1.8.x MariaDB/MySQL and PostgreSQL editions. The
 tested versions and the exact results are listed in [docs/TESTING.md](docs/TESTING.md). The
 integration tests run against the upstream iRedMail 1.8.11 `vmail` schema on MariaDB, MySQL and
 PostgreSQL (the server versions of section 1) and a SQLite mirror of it (tests only) and connect with a role built from the shipped
@@ -644,6 +653,14 @@ code before it, the suites run on SQLite, MariaDB and PostgreSQL with Roundcube 
 [CHANGELOG.md](CHANGELOG.md) (1.0.2, "Second verification pass") and the register of accepted
 risks in [SECURITY.md](SECURITY.md#accepted-risks-and-design-decisions). An automated review is not
 a certification: report anything it missed as described in SECURITY.md.
+
+On 2026-12-19 the dependencies, the platform and the changes since 1.0.3 were reviewed with
+**Anthropic's Claude Opus 5.5** (Packagist, GitHub and OSV advisories of every resolved package and
+of the Roundcube 1.7.7 release tarball, Roundcube, PHP, iRedMail and database server support, the
+CI supply chain, a Composer installation on Roundcube 1.7.7, and the code and documentation changed
+since 1.0.3), each finding and then the remediation checked by independent reviewers. Everything
+found is fixed or recorded in 1.0.9: see [CHANGELOG.md](CHANGELOG.md) and
+[SECURITY.md](SECURITY.md#security-review).
 
 Before that, the design was reviewed prior to implementation in three independent reviews –
 Roundcube core integration, security and operability – against the Roundcube 1.7.7 and iRedMail

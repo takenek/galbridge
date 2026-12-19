@@ -846,6 +846,10 @@ final class Tool
             $supported => ' (security support until ' . $eol . ')',
             default => ' (security support by php.net ended on ' . $eol . ': use it only while your distribution still patches it, and plan the upgrade)',
         }, true);
+        $html5 = self::coreHtmlParserNote(PHP_VERSION_ID, defined('RCUBE_INSTALL_PATH') ? self::corePackageVersion((string) constant('RCUBE_INSTALL_PATH'), 'masterminds/html5') : null);
+        if ($html5 !== null) {
+            $this->info('core HTML parser', $html5);
+        }
         if (is_readable('/etc/iredmail-release')) {
             $this->info('iRedMail', Log::sanitize(trim((string) strtok((string) file_get_contents('/etc/iredmail-release'), "\n"))));
         }
@@ -1854,6 +1858,39 @@ final class Tool
             return null;
         }
         return $limit . ' of the ' . $available . ' connections the server has for ordinary roles (max_connections): under load the directory could take the connections that the mail services and Roundcube itself need - lower it (galbridge.sh grants --grants-only --connection-limit=25) or raise max_connections first (README 2.2)';
+    }
+
+    /**
+     * The version of a package of the Roundcube core's vendor/ (vendor/composer/installed.json of
+     * $root, both forms - see composerManaged()), or null.
+     */
+    public static function corePackageVersion(string $root, string $name): ?string
+    {
+        $file = rtrim($root, '/') . '/vendor/composer/installed.json';
+        $json = is_file($file) && is_readable($file) ? file_get_contents($file) : false;
+        $data = is_string($json) ? json_decode($json, true) : null;
+        $packages = is_array($data) ? (array_is_list($data) ? $data : ($data['packages'] ?? null)) : null;
+        foreach (is_array($packages) ? $packages : [] as $package) {
+            if (is_array($package) && ($package['name'] ?? null) === $name && is_string($package['version'] ?? null)
+                && preg_match('/^v?[0-9]+(\.[0-9]+){1,3}$/D', $package['version']) === 1) {
+                return ltrim($package['version'], 'v');
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The HTML parser of the Roundcube core (rcube_washtml): from PHP 8.4 PHP's own
+     * Dom\HTMLDocument, before that masterminds/html5 of the core's vendor/, whose releases up to
+     * 2.11.0 have advisories (SECURITY.md "Supported versions"). The text of diag's INFO line, or
+     * null when nothing needs saying.
+     */
+    public static function coreHtmlParserNote(int $phpVersionId, ?string $html5): ?string
+    {
+        if ($phpVersionId >= 80400 || $html5 === null || version_compare($html5, '2.12.0', '>=')) {
+            return null;
+        }
+        return "masterminds/html5 {$html5} parses HTML e-mail on this PHP (advisories up to 2.11.0: a crafted message costs CPU time) - PHP 8.4 or later uses PHP's own parser; or update the core's libraries (docs/OPERATIONS.md 5)";
     }
 
     /**

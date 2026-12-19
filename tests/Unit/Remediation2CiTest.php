@@ -239,14 +239,22 @@ final class Remediation2CiTest extends TestCase
     }
 
     /**
-     * The pinned 1.7.0 core is the only audit exception: one runner-local ignore entry, written in the
-     * 1.7.0 legs only, with the constraint 1.7.0.
+     * The pinned 1.7.0 core is the only exception of the resolved sets: one runner-local ignore
+     * entry, written in the 1.7.0 legs only, with the constraint 1.7.0 (the release tarball's lock
+     * is audited in an extracted copy with its own ID list, and the committed manifest holds the
+     * ID exception of masterminds/html5 - the two tests below).
      */
     public function testThePinnedOldCoreIsTheOnlyAuditException(): void
     {
         $code = Workflow::code(Workflow::text());
-        self::assertSame(1, substr_count($code, 'policy.advisories.ignore'));
-        $i = Workflow::stepIndex('tests', 'policy.advisories.ignore');
+        // (policy.advisories.ignore-id: only in the audit of the release tarball's lock, an extracted
+        // copy - testTheLockOfTheRoundcubeReleaseTarballIsAudited)
+        self::assertSame(1, preg_match_all('/policy\.advisories\.ignore(?!-id)/', $code));
+        self::assertSame(1, preg_match_all('/policy\.advisories\.ignore-id/', $code), 'one ID exception in the whole workflow');
+        $tarball = Workflow::stepIndex('phpstan', 'roundcube-tarball');
+        self::assertNotNull($tarball);
+        self::assertStringContainsString('policy.advisories.ignore-id', Workflow::code(Workflow::steps('phpstan')[$tarball]));
+        $i = Workflow::stepIndex('tests', 'policy.advisories.ignore ');
         self::assertNotNull($i);
         $step = Workflow::steps('tests')[$i];
         self::assertStringContainsString("if [ \"\$CORE\" = '1.7.0' ]; then\n            composer config --json --merge policy.advisories.ignore", $step);
@@ -268,6 +276,34 @@ final class Remediation2CiTest extends TestCase
         self::assertSame(['advisories'], array_keys($manifest['config']['policy'] ?? ['advisories' => []]));
         self::assertSame(['ignore-id'], array_keys($manifest['config']['policy']['advisories'] ?? ['ignore-id' => []]));
         self::assertArrayNotHasKey('audit', $manifest['config'] ?? []);
+    }
+
+    /**
+     * 1.0.9: the libraries administrators run - the lock of the newest Roundcube release tarball this
+     * version knows, the one job "e2e" installs - are audited as well. Its known advisories are
+     * ignored by ID in that extracted copy only (never in the checkout); any other one fails.
+     */
+    public function testTheLockOfTheRoundcubeReleaseTarballIsAudited(): void
+    {
+        $i = Workflow::stepIndex('phpstan', 'roundcube-tarball');
+        self::assertNotNull($i, 'job phpstan audits the lock of the release tarball');
+        $step = Workflow::steps('phpstan')[$i];
+        self::assertGreaterThan(Workflow::stepIndex('phpstan', 'sha256sum --check --strict'), $i, 'with the verified Composer');
+        self::assertSame(1, preg_match("/TARBALL_CORE: '([0-9.]+)'/", $step, $core));
+        self::assertSame(Tool::LATEST_KNOWN_ROUNDCUBE, $core[1], 'the newest core this version knows');
+        self::assertSame(1, preg_match('/TARBALL_SHA256: ([0-9a-f]{64})\n/', $step, $sum));
+        self::assertStringContainsString("{$core[1]}) sum={$sum[1]} ;;", Workflow::code(Workflow::jobs()['e2e'] ?? ''), 'the SHA-256 job e2e checks');
+        self::assertStringContainsString('echo "$TARBALL_SHA256  $d/roundcube.tar.gz" | sha256sum --check --strict -', $step);
+        self::assertStringContainsString('composer config -d "$d" --json --merge policy.advisories.ignore-id', $step);
+        self::assertStringContainsString('composer audit -d "$d" --locked --no-interaction --format=plain', $step);
+        self::assertSame(1, substr_count(Workflow::code($step), 'composer config'), 'one change, in the extracted copy');
+        self::assertStringNotContainsString('||', Workflow::code($step));
+        self::assertLessThan(strpos($step, 'composer config'), strpos($step, 'sha256sum --check'));
+        self::assertStringContainsString('reason="shipped in the Roundcube $TARBALL_CORE release tarball;', $step, 'the reason names the audited release');
+        self::assertSame(count(Workflow::steps('phpstan')) - 1, $i, 'the last step: a new upstream advisory cannot keep PHPStan from running');
+        preg_match_all('/"(PKSA-[0-9a-z-]+)": \$r/', $step, $ids);
+        self::assertCount(8, $ids[1], 'the advisories of the 1.7.7 tarball, and nothing else');
+        self::assertSame($ids[1], array_unique($ids[1]));
     }
 
     /**
