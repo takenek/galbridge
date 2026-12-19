@@ -956,6 +956,42 @@ loaded). From the published sources, on the two iRedMail 1.8.11 servers of the 1
 | MariaDB edition with 1.0.7 from the tag | README 5, release archive | tag and both fingerprints verified, the `diff -r` check `identical` (the three new documents in `plugins/galbridge/docs/`), nothing group/other-writable; `diag`, `--user` and `--strict --url --cafile`: `[ OK ] GAL Bridge 1.0.8`, `Result: OK`, no WARN; browser 10/10 with the global book, no canary |
 | PostgreSQL edition with 1.0.7 from Packagist | README 5, Composer in an interactive root shell | `Upgrading takenek/galbridge (v1.0.7 => v1.0.8)`, no `vendor/takenek/galbridge`, no backup copy; `composer show` names `f7d8f5a`, the commit of the verified tag; the files identical to `git archive v1.0.8`; `diag` as above; browser 10/10, no canary |
 
+### Dependency, platform and delta review; release verification of 1.0.9 (2026-12-19)
+
+The review (CHANGELOG 1.0.9, SECURITY.md "Security review"): five finders – advisories of every
+resolved package and of the Roundcube 1.7.7 tarball (Packagist, GitHub, OSV), the upstream stack,
+the CI supply chain, an installation and upgrade with Composer 2.11.2 / 2.11.3 / 2.11.4 on copies of
+Roundcube 1.7.7, the code and documentation changed since 1.0.3 –, three verifiers and a
+completeness critic; then four reviewers of the remediation (code, documented commands executed,
+CI and tests, completeness), each with a verifier. Documented commands run as written: the
+Composer download (a corrupted phar is not installed), the DSN block of 2.3 with an argv-recording
+`sed` (no password on any command line; no DSN line, two DSN lines and a filled configuration leave
+everything as it was), "The libraries of the Roundcube core" on Roundcube 1.7.7 with GAL Bridge from
+Packagist (Composer 2.11.4, also without a terminal: exit 0, `composer audit` clean, the plugin
+identical to `git archive v1.0.8`), the `runuser --pty` / `setsid -w` forms with a stand-in user and
+with the real `psql` (exit status, no echo of the file, no `\r` in a capture) and the refusal of the
+tool as `www-data` (plain `runuser` refused, also with redirected streams; `--pty` and `setsid -w`
+accepted).
+
+CI of `a6bd34c` (<https://github.com/takenek/galbridge/actions/runs/50476437967>) found one defect
+the local runs had not: on a PHP without extensions (`php -n`, `CliToolTest::
+testTheScriptKnowsItsUserWithoutThePosixExtension`) the new terminal check called `ctype_digit()`;
+the release commit uses `preg_match()`. The tree of the release commit then in a disposable
+development container (Debian 13.8, PHP 8.1.34, 8.4.29 and 8.5.14, Roundcube 1.7.0 and 1.7.7
+release tarballs with the SHA-256 of CI, MariaDB 11.8.9, PostgreSQL 17.12, Dovecot 2.4.1,
+Chromium 156, PHPUnit 13.5.4 and 10.5.67, PHPStan 2.4.0, PHP-CS-Fixer 3.95.33), with the
+dependency sets of that CI run (`composer-lock-tests-php8.4-newest`, `-1.7.0`, `-php8.1-newest`;
+`composer install`, `composer audit`: two ignored advisories, `masterminds/html5`), as the
+unprivileged user `tester` unless noted:
+
+| Run | Result |
+|---|---|
+| PHPUnit, SQLite + MariaDB + PostgreSQL, `--fail-on-skipped --exclude-group root`: 1.7.7 on PHP 8.4, 8.5 and 8.1, 1.7.0 on PHP 8.4 | **3027 tests, OK**, each (1.0.8: 3016) |
+| PHPUnit `--group root-aware` as root, from a root-owned copy over a root-owned 1.7.7 tree (as CI) | **370 tests, OK** (the new terminal cases included) |
+| PHPStan level 8, PHP-CS-Fixer, `php -l` on PHP 8.1 and 8.5 (109 files), `composer validate --strict` | clean |
+| `tests/e2e/matrix.sh`: Roundcube 1.7.0 (PHP 8.1, 8.4) and 1.7.7 (PHP 8.1, 8.4, 8.5) × MariaDB and PostgreSQL | **10/10 combinations**, each **37 passed, 0 failed, 0 skipped** |
+| `tests/ui/test_ui.py`, Roundcube 1.7.7, PHP 8.4, MariaDB and PostgreSQL | **9 passed, 0 failed, 0 skipped**, each |
+
 ## 7. Not available / not tested
 
 * Database servers outside the matrix of section 6: MariaDB 10.2 – 10.4, MySQL 8.0 before 8.0.19

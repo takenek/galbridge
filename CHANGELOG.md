@@ -5,11 +5,15 @@ semantic versioning.
 
 ## [Unreleased]
 
+## [1.0.9] – 2026-12-19
+
 A review of the dependencies, the platform and the changes since 1.0.3 – Dependabot had not been
-able to raise any of it – found two problems of the plugin, problems of the documented commands and
-of the Roundcube core's own libraries, and a CI that had been red since 2026-12-13. All of them are
-fixed or documented here; the plugin's behaviour changes only where a configuration or a terminal
-was unsafe.
+able to raise any of it – found three problems of GAL Bridge itself (below, "Security"), problems
+of the documented Composer commands and of the Roundcube core's own libraries, and a CI that had
+been red since 2026-12-13; an independent review of the remediation found more, fixed here as well.
+The plugin's behaviour changes only where a configuration or a terminal was unsafe: a DSN with a
+`charset` other than `utf8mb4` or `utf8` is refused, and `galbridge.sh` refuses a terminal of
+another account (docs/OPERATIONS.md 5, "From 1.0.8 to 1.0.9").
 
 ### Security
 - **`galbridge.sh` refuses a terminal that belongs to another account**, and every command of the

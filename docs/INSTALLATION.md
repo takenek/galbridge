@@ -131,7 +131,7 @@ with the exact commands and the reasons for them – read it before you run them
 
 ```sh
 apt install git openssh-client   # Debian/Ubuntu: a minimal server (and iRedMail) may have neither
-v=1.0.8   # the release to install: https://github.com/takenek/galbridge/releases (only the latest is supported)
+v=1.0.9   # the release to install: https://github.com/takenek/galbridge/releases (only the latest is supported)
 git clone --branch "v$v" https://github.com/takenek/galbridge.git /root/galbridge-src   # NOT below the web root
 git -C /root/galbridge-src -c gpg.ssh.allowedSignersFile=/root/galbridge-src/.github/release-signers verify-tag "v$v"
 ```

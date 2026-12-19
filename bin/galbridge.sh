@@ -129,7 +129,8 @@ function galbridge_cli_foreign_terminal(int $uid): ?string
             }
         }
         foreach (@scandir('/proc/self/fd') ?: [] as $fd) {
-            $target = ctype_digit($fd) && (int) $fd > 2 ? @readlink('/proc/self/fd/' . $fd) : false;
+            // (no ctype: the script runs on a PHP without any extension - php -n)
+            $target = preg_match('/^[0-9]+$/D', $fd) === 1 && (int) $fd > 2 ? @readlink('/proc/self/fd/' . $fd) : false;
             if (is_string($target) && preg_match('~^/dev/(pts/[0-9]+|tty[A-Za-z0-9]*|console)$~D', $target) === 1) {
                 $stat = @stat($target);
                 if (!is_array($stat) || (int) $stat['uid'] !== $uid) {

@@ -1,7 +1,7 @@
 # GAL Bridge (`galbridge`) – Global Address List for Roundcube 1.7
 
 [![CI](https://github.com/takenek/galbridge/actions/workflows/ci.yml/badge.svg)](https://github.com/takenek/galbridge/actions/workflows/ci.yml)
-[![Packagist](https://raw.githubusercontent.com/takenek/galbridge/main/.github/badges/packagist-v1.0.8.svg)](https://packagist.org/packages/takenek/galbridge)
+[![Packagist](https://raw.githubusercontent.com/takenek/galbridge/main/.github/badges/packagist-v1.0.9.svg)](https://packagist.org/packages/takenek/galbridge)
 [![License](https://raw.githubusercontent.com/takenek/galbridge/main/.github/badges/license.svg)](LICENSE)
 
 GAL Bridge gives Roundcube Webmail **1.7** (every 1.7.x release) a read-only **Global Address
@@ -95,7 +95,7 @@ Install a release from its signed tag:
 
 ```sh
 apt install git openssh-client   # Debian/Ubuntu: a minimal server (and iRedMail) may have neither
-v=1.0.8   # the release to install: https://github.com/takenek/galbridge/releases (only the latest is supported)
+v=1.0.9   # the release to install: https://github.com/takenek/galbridge/releases (only the latest is supported)
 git clone --branch "v$v" https://github.com/takenek/galbridge.git /root/galbridge-src   # NOT below the web root
 git -C /root/galbridge-src -c gpg.ssh.allowedSignersFile=/root/galbridge-src/.github/release-signers verify-tag "v$v"
 ```
