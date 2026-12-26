@@ -446,7 +446,11 @@ composer audit                                                                  
 ```
 
 This also replaces the other libraries of Roundcube 1.7.7 that have advisories (`guzzlehttp/guzzle`,
-`league/commonmark`). Never switch Composer's advisory blocking off instead
+`league/commonmark`). New advisories appear between Roundcube's releases: run `composer audit` in the
+Roundcube directory now and then, and the same commands again when it lists one. For example, an
+update made before 2026-12-22 left `league/commonmark` older than 2.11.1 (GHSA-3jp3-hwvj-8g9p: a
+crafted Markdown part exhausts PHP's `memory_limit`): run them again.
+Never switch Composer's advisory blocking off instead
 (`--no-security-blocking`, `policy.advisories.block` set to false), as its message suggests: every
 other package with an advisory would get in as well. On a Roundcube whose GAL Bridge came from the
 release archive the same commands update the core's libraries; the `composer update` rewrites

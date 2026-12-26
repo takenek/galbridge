@@ -222,10 +222,10 @@ install -o root -g www-data -m 0640 /dev/null config/galbridge.inc.php        # 
 composer require --prefer-dist --ignore-platform-req=ext-ldap "takenek/galbridge:^1.0"   # a tagged release; never dev-main in production
 ```
 
-Composer ends with `Found 8 security vulnerability advisories affecting 3 packages` (Roundcube
-1.7.7): they are advisories of the Roundcube core's own libraries, not of GAL Bridge – SECURITY.md
-"Supported versions" says what they mean, and docs/OPERATIONS.md section 5, "The libraries of the
-Roundcube core", updates them.
+Composer ends with `Found N security vulnerability advisories affecting 3 packages` (Roundcube
+1.7.7; N was 9 on 2026-12-26): they are advisories of the Roundcube core's own libraries, not of
+GAL Bridge – SECURITY.md "Supported versions" says what they mean, and docs/OPERATIONS.md section 5,
+"The libraries of the Roundcube core", updates them.
 
 `--ignore-platform-req=ext-ldap` is needed on iRedMail's MariaDB/MySQL and PostgreSQL editions (and
 on any server without the PHP `ldap` extension): without it this `composer require` stops with

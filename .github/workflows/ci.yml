@@ -600,7 +600,7 @@ jobs:
           echo "$TARBALL_SHA256  $d/roundcube.tar.gz" | sha256sum --check --strict -
           tar -xzf "$d/roundcube.tar.gz" -C "$d" --strip-components=1 "roundcubemail-$TARBALL_CORE/composer.json" "roundcubemail-$TARBALL_CORE/composer.lock"
           reason="shipped in the Roundcube $TARBALL_CORE release tarball; administrators are told in SECURITY.md (Supported versions) and docs/OPERATIONS.md 5"
-          composer config -d "$d" --json --merge policy.advisories.ignore-id "$(jq -n --arg r "$reason" '{"PKSA-cnsr-z4mf-dxg5": $r, "PKSA-hwqc-tm2g-7g35": $r, "PKSA-m2sm-vwsc-j9wy": $r, "PKSA-3vmw-783p-b41f": $r, "PKSA-qbjw-g7cw-56zd": $r, "PKSA-2bmm-q557-5vc9": $r, "PKSA-r8hh-2rbv-9n38": $r, "PKSA-m1cp-gj4q-vmzp": $r}')"
+          composer config -d "$d" --json --merge policy.advisories.ignore-id "$(jq -n --arg r "$reason" '{"PKSA-cnsr-z4mf-dxg5": $r, "PKSA-hwqc-tm2g-7g35": $r, "PKSA-m2sm-vwsc-j9wy": $r, "PKSA-3vmw-783p-b41f": $r, "PKSA-qbjw-g7cw-56zd": $r, "PKSA-2bmm-q557-5vc9": $r, "PKSA-r8hh-2rbv-9n38": $r, "PKSA-m1cp-gj4q-vmzp": $r, "PKSA-pfdn-kcbw-n4m7": $r}')"
           composer audit -d "$d" --locked --no-interaction --format=plain
 
   coding-style:

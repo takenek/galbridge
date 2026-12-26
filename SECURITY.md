@@ -55,10 +55,14 @@ named in its docs/INSTALLATION.md section 1:
   7.17.0 and `league/commonmark` 2.10.7 with advisories: `composer audit` in the Roundcube directory
   lists them. The ones that matter for a webmail on PHP-FPM are denials of service by an e-mail
   sender – a crafted HTML message on PHP 8.1 – 8.3 (`html5`), a crafted Markdown part on any PHP
-  (`commonmark`) – each costing up to Roundcube's own time limit of 120 s of CPU per view;
-  `guzzle`'s high one needs a command-line application server, not PHP-FPM. Roundcube's next
-  release fixes them (its branch already allows `html5` 2.12 and later); until then
+  (`commonmark`) – each costing up to Roundcube's own time limit of 120 s of CPU per view or, for a
+  Markdown part of a few tens of KB made of many small tables (GHSA-3jp3-hwvj-8g9p, published on
+  2026-12-22), PHP's whole `memory_limit`: that message cannot be opened (deleting it from the
+  message list works); `guzzle`'s high one needs a command-line application server, not PHP-FPM.
+  Roundcube's next release fixes them (its branch already allows `html5` 2.12 and later); until then
   docs/OPERATIONS.md section 5 ("The libraries of the Roundcube core") updates them with Composer.
+  An update made before 2026-12-22 left `league/commonmark` older than 2.11.1: run those commands
+  again.
   The client-side libraries of the core (TinyMCE 5 among them) are Roundcube's as well: follow its
   releases.
 * The **MariaDB/MySQL and PostgreSQL editions of iRedMail 1.8.x**.

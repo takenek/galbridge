@@ -302,7 +302,7 @@ final class Remediation2CiTest extends TestCase
         self::assertStringContainsString('reason="shipped in the Roundcube $TARBALL_CORE release tarball;', $step, 'the reason names the audited release');
         self::assertSame(count(Workflow::steps('phpstan')) - 1, $i, 'the last step: a new upstream advisory cannot keep PHPStan from running');
         preg_match_all('/"(PKSA-[0-9a-z-]+)": \$r/', $step, $ids);
-        self::assertCount(8, $ids[1], 'the advisories of the 1.7.7 tarball, and nothing else');
+        self::assertCount(9, $ids[1], 'the advisories of the 1.7.7 tarball, and nothing else');
         self::assertSame($ids[1], array_unique($ids[1]));
     }
 

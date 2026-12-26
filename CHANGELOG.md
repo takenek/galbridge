@@ -5,6 +5,19 @@ semantic versioning.
 
 ## [Unreleased]
 
+### Documentation
+- **The libraries of the Roundcube core** (SECURITY.md "Supported versions", docs/OPERATIONS.md 5,
+  docs/INSTALLATION.md 2.1): a ninth advisory applies to the libraries of Roundcube 1.7.7,
+  GHSA-3jp3-hwvj-8g9p of 2026-12-22 (`league/commonmark` before 2.11.1): a crafted Markdown part of a
+  few tens of KB exhausts PHP's `memory_limit`, so that message cannot be opened. The commands of
+  section 5 install a fixed release; run them again if you did so before 2026-12-22.
+
+### Continuous integration
+- The audit of the `composer.lock` of the Roundcube 1.7.7 tarball (the last step of job `phpstan`)
+  had failed since 2026-12-22 because of that advisory. Its ID is now ignored in the extracted copy
+  with the other eight; any other advisory still fails the run.
+- `shivammathur/setup-php` 2.41.0 (was 2.40.0).
+
 ## [1.0.9] – 2026-12-19
 
 A review of the dependencies, the platform and the changes since 1.0.3 – Dependabot had not been
